@@ -27,3 +27,20 @@ MUJOCO_GL=egl .venv/bin/python scripts/smoke_squat.py
 1. Parametryzacja ciężaru sztangi i pozycji na plecach.
 2. Skalowanie mas i siły mięśni z InBody.
 3. Trening DynSyn / DepRL na mocniejszej maszynie (sam ruch, potem ciężar).
+
+## Chin-up
+
+```bash
+MUJOCO_GL=egl .venv/bin/python scripts/chinup.py --kg 20
+```
+
+![chin-up +20 kg](docs/chinup.png)
+
+To ustawione pozy (dół i góra), nie wytrenowany ruch.
+
+Błędy w `MSKBenchChinUp-v0`, do poprawienia przed treningiem:
+
+- `reset()` i nagroda `elbow_pull` używają nazw stawów, których nie ma w modelu (`shoulder_flex_*`, `elbow_flex_*`), a błąd jest po cichu ignorowany.
+- Zaczepy `weld` dłoni do drążka mają złe przesunięcia i ciągną ręce w jedną stronę.
+
+Te same błędne nazwy są w pozie startowej przysiadu.
