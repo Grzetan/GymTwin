@@ -41,6 +41,6 @@ To ustawione pozy (dół i góra), nie wytrenowany ruch.
 Błędy w `MSKBenchChinUp-v0`, do poprawienia przed treningiem:
 
 - `reset()` i nagroda `elbow_pull` używają nazw stawów, których nie ma w modelu (`shoulder_flex_*`, `elbow_flex_*`), a błąd jest po cichu ignorowany.
-- Zaczepy `weld` dłoni do drążka mają złe przesunięcia i ciągną ręce w jedną stronę.
+- Po `reset()` obie dłonie lądują po tej samej stronie drążka; prawdopodobnie zaczepy `weld` mają złe przesunięcia (do potwierdzenia).
 
 Te same błędne nazwy są w pozie startowej przysiadu.
