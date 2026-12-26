@@ -44,3 +44,21 @@ Błędy w `MSKBenchChinUp-v0`, do poprawienia przed treningiem:
 - Po `reset()` obie dłonie lądują po tej samej stronie drążka; prawdopodobnie zaczepy `weld` mają złe przesunięcia (do potwierdzenia).
 
 Te same błędne nazwy są w pozie startowej przysiadu.
+
+## Test siły (bez RL)
+
+```bash
+.venv/bin/python scripts/strength_test.py
+```
+
+Statyczna równowaga, aktywacje 0..1, jedna poza na każdy kąt łokcia. Domyślny model (104 kg, bez ciężaru):
+
+| łokieć | domyślna siła | siła x1.5 | siła x2 |
+|---|---|---|---|
+| 48° | -8 kg | +15 kg | +29 kg |
+| 67° | +6 kg | +41 kg | +65 kg |
+| 87° | -11 kg | +22 kg | +51 kg |
+| 106° | -31 kg | -10 kg | +5 kg |
+
+Minus oznacza, że model nie utrzyma własnej masy. Wyniki są wrażliwe na pozę i na założoną rezerwę w stawach
+(2 vs 5 Nm zmienia je o 16-30 kg), a skrajne pozycje (zwis, góra) nie są jeszcze wiarygodne.

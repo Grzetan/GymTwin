@@ -42,7 +42,7 @@ def apply_couplings(model, data):
             data.qpos[model.jnt_qposadr[a]] = model.qpos0[model.jnt_qposadr[a]] + np.polyval(coef[::-1], x)
 
 
-def solve_pose(model, data, elbow, head_target):
+def solve_pose(model, data, elbow, head_z):
     ids = [(model.joint(r).id, model.joint(l).id) for r, l in ARM]
     lo = np.array([model.jnt_range[r][0] for r, _ in ids])
     hi = np.array([model.jnt_range[r][1] for r, _ in ids])
@@ -50,7 +50,11 @@ def solve_pose(model, data, elbow, head_target):
     def place(v):
         data.qpos[:] = model.qpos0
         data.qpos[:3] = v[0], 0, v[1]
-        for value, pair in zip(v[2:], ids):
+        # pochylenie całego ciała wokół osi drążka (y)
+        tilt = np.zeros(4)
+        mujoco.mju_axisAngle2Quat(tilt, np.array([0.0, 1.0, 0.0]), v[2])
+        mujoco.mju_mulQuat(data.qpos[3:7], tilt, model.qpos0[3:7].copy())
+        for value, pair in zip(v[3:], ids):
             for j in pair:
                 data.qpos[model.jnt_qposadr[j]] = value
         apply_couplings(model, data)
@@ -65,23 +69,26 @@ def solve_pose(model, data, elbow, head_target):
             thumb = data.body("distal_thumb" + side).xpos
             little = data.body("distph5" + side).xpos
             res.append(3 * (sign * (thumb[1] - little[1]) - 0.08))  # podchwyt: kciuk na zewnątrz
-        res.append(3 * (v[2 + 3] - elbow))
-        res += list(2 * (data.body("head").xpos[[0, 2]] - head_target))
-        res += list(0.05 * v[2:])
+        res.append(3 * (v[3 + 3] - elbow))
+        res.append(1 * (data.body("head").xpos[2] - head_z))
+        # środek ciężkości musi wisieć pod drążkiem, inaczej poza nie jest w równowadze
+        res.append(10 * (data.subtree_com[model.body("Full Body").id][0] - BAR[0]))
+        res.append(0.3 * v[2])
+        res += list(0.05 * v[3:])
         return np.array(res)
 
-    lb = np.r_[-0.5, 0.5, lo]
-    ub = np.r_[1.0, 2.5, hi]
+    lb = np.r_[-0.5, 0.5, -0.6, lo]
+    ub = np.r_[1.0, 2.5, 0.6, hi]
     best = None
     rng = np.random.default_rng(0)
     for _ in range(12):
-        start = np.r_[0.3, 1.3, rng.uniform(lo, hi)]
+        start = np.r_[0.3, 1.3, 0, rng.uniform(lo, hi)]
         sol = least_squares(residual, start, bounds=(lb, ub), max_nfev=150)
         if best is None or sol.cost < best.cost:
             best = sol
     place(best.x)
     errors = [np.linalg.norm(data.body("lunate" + s).xpos - (BAR + [0, g * GRIP, -0.03])) for s, g in (("", -1), ("_l", 1))]
-    print(f"błąd nadgarstków [cm]: {np.round(np.array(errors) * 100, 1)}, głowa z={data.body('head').xpos[2]:.2f}, łokieć={best.x[5]:.2f}")
+    print(f"błąd nadgarstków [cm]: {np.round(np.array(errors) * 100, 1)}, głowa z={data.body('head').xpos[2]:.2f}, łokieć={best.x[6]:.2f}, pochylenie={np.degrees(best.x[2]):.0f}°, środek ciężkości x={data.subtree_com[model.body('Full Body').id][0]:.2f}")
 
 
 if __name__ == "__main__":
@@ -97,7 +104,7 @@ if __name__ == "__main__":
     option.tendongroup[:] = 1
     renderer = mujoco.Renderer(model, 480, 360)
     rows = []
-    for elbow, head in ((0.15, np.array([0.3, 1.95])), (2.2, np.array([0.25, 2.42]))):
+    for elbow, head in ((0.15, 1.95), (2.2, 2.42)):
         solve_pose(model, data, elbow, head)
         frames = []
         for azimuth in (180, 110):
