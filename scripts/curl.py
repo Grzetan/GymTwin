@@ -13,6 +13,7 @@ import mujoco
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from gym_sim.body import HEIGHT, MODEL_HEIGHT, scale_lengths, scale_mass
 from gym_sim.chinup_env import ELBOW_FLEXORS, XML, _mirror_left_joints
 
 FOREARM = 0.33       # łokieć -> środek chwytu u właściciela (183 cm) [m]
@@ -25,6 +26,7 @@ SIDES = ("", "_l")
 def build(kg, k):
     """Model z połową sztangi w każdej dłoni i zginaczami łokcia pomnożonymi przez k (reszta x1)."""
     spec = mujoco.MjSpec.from_file(str(XML))
+    scale_lengths(spec, HEIGHT / MODEL_HEIGHT)
     for equality in spec.equalities:
         if equality.type != mujoco.mjtEq.mjEQ_JOINT:
             equality.active = False
@@ -35,10 +37,12 @@ def build(kg, k):
         elbow, hand, palm = (d.body(name + side).xpos for name in ("ulna", "lunate", "thirdmc"))
         grip = elbow + FOREARM * (palm - elbow) / np.linalg.norm(palm - elbow)
         local = d.body("lunate" + side).xmat.reshape(3, 3).T @ (grip - hand)
-        spec.body("lunate" + side).add_geom(name=f"load{side}", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.005, 0, 0],
-                                            pos=local, mass=kg / 2, contype=0, conaffinity=0, rgba=[0, 0, 0, 0])
+        load = spec.body("lunate" + side).add_body(name=f"load{side}", pos=local)
+        load.add_geom(name=f"load{side}", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.005, 0, 0],
+                      mass=kg / 2, contype=0, conaffinity=0, rgba=[0, 0, 0, 0])
     model = spec.compile()
     _mirror_left_joints(model)
+    scale_mass(model)
     for name in ELBOW_FLEXORS:
         for side in SIDES:
             i = model.actuator(name + side).id

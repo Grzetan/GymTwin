@@ -12,6 +12,8 @@ import msk_bench
 import numpy as np
 from scipy.optimize import least_squares
 
+from gym_sim.body import HEIGHT, MODEL_HEIGHT, scale_lengths, scale_mass
+
 XML = Path(msk_bench.__file__).parent / "simhive" / "msk_sim" / "body" / "chin_up.xml"
 BAR = np.array([0.35, 0.0, 2.3])
 BAR_TOP = BAR[2] + 0.02  # promień drążka 2 cm
@@ -20,8 +22,13 @@ TRUNK_FREE, LEGS_FREE = 30.0, 40.0  # odchylenie od pionu bez kary [stopnie]
 UPRIGHT_LIMIT = 45.0  # przy większym odchyleniu broda nad drążkiem się nie liczy
 ELBOW_FREE, ELBOW_LIMIT = 0.05, 0.08  # o tyle metrów łokieć może cofnąć się za linię bark-nadgarstek: bez kary / zaliczone
 STRENGTH = 3.0  # domyślny mnożnik siły: przy 1.0 model nie podciągnie nawet własnego ciała
-ELBOW_FLEXORS = ("BIClong", "BICshort", "BRA", "BRD")  # siłę tej grupy kalibruje scripts/curl.py
-ELBOW_FLEXOR_STRENGTH = 1.33  # wynik kalibracji (curl 40 kg x6); chin-up jeszcze go domyślnie nie używa
+# Siła kalibrowana osobno dla każdej grupy, z osobnego testu (docs/kalibracja_sily.md): (mięśnie, mnożnik).
+# None = jeszcze nieskalibrowana, dostaje ogólny `strength`.
+MUSCLE_GROUPS = {
+    "zginacze_lokcia": (("BIClong", "BICshort", "BRA", "BRD"), 1.23),  # strict barbell curl 40 kg x6
+    "ciagnace_ramie": (("LAT1", "LAT2", "LAT3", "TMAJ", "PECM2", "PECM3", "DELT3", "TRIlong"), None),  # pullover / wiosło
+}
+ELBOW_FLEXORS = MUSCLE_GROUPS["zginacze_lokcia"][0]
 GRIP = 0.22  # połowa rozstawu nadgarstków [m]
 CHIN = "chin"
 # (prawa, lewa) nazwy stawów ręki
@@ -70,13 +77,17 @@ def _mirror_left_joints(model):
             model.jnt_axis[left] *= -1
 
 
-def build_model(knee_kg=1.0, strength=STRENGTH, flexor_strength=None):
+def build_model(knee_kg=1.0, strength=STRENGTH, calibrated=True):
+    """calibrated: ciało 183 cm / 92 kg i skalibrowane grupy z MUSCLE_GROUPS; False: model jak w models/chinup_nadchwyt."""
     spec = mujoco.MjSpec.from_file(str(XML))
+    size = HEIGHT / MODEL_HEIGHT if calibrated else 1.0
+    if calibrated:
+        scale_lengths(spec, size)
     for tibia in ("tibia_r", "tibia_l"):  # ciężar po połowie na każde kolano
         if knee_kg > 0:
-            spec.body(tibia).add_geom(name=f"weight_{tibia}", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.045 * knee_kg ** (1 / 4), 0, 0],
-                                      pos=[0.06, -0.03, 0], mass=knee_kg / 2, contype=0, conaffinity=0,
-                                      rgba=[0.1, 0.3, 0.9, 1])
+            weight = spec.body(tibia).add_body(name=f"load_{tibia}", pos=[0.06 * size, -0.03 * size, 0])
+            weight.add_geom(name=f"weight_{tibia}", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.045 * knee_kg ** (1 / 4), 0, 0],
+                            mass=knee_kg / 2, contype=0, conaffinity=0, rgba=[0.1, 0.3, 0.9, 1])
     for equality in spec.equalities:  # oryginalne weld blokują obrót dłoni wokół drążka
         if equality.type == mujoco.mjtEq.mjEQ_WELD:
             equality.active = False
@@ -84,7 +95,7 @@ def build_model(knee_kg=1.0, strength=STRENGTH, flexor_strength=None):
         for point in (0, 1):
             spec.add_equality(name=f"grip_{hand}_{point}", type=mujoco.mjtEq.mjEQ_CONNECT, objtype=mujoco.mjtObj.mjOBJ_BODY,
                               name1=hand, name2="HighBar", active=False)
-    spec.body("head").add_site(name=CHIN, pos=_chin_offset(), size=[0.012, 0, 0], rgba=[1, 0.1, 0.1, 1])
+    spec.body("head").add_site(name=CHIN, pos=_chin_offset() * size, size=[0.012, 0, 0], rgba=[1, 0.1, 0.1, 1])
     model = spec.compile()
     _mirror_left_joints(model)
     for right, left in ARM:  # domyślne limity są miękkie: nadgarstki wykręcały się daleko poza zakres
@@ -96,12 +107,16 @@ def build_model(knee_kg=1.0, strength=STRENGTH, flexor_strength=None):
         for i in range(model.nu):
             model.actuator_gainprm[i, 2] *= strength
             model.actuator_biasprm[i, 2] *= strength
-    if flexor_strength is not None:  # skalibrowana grupa ma własny mnożnik zamiast ogólnego
-        for name in ELBOW_FLEXORS:
-            for side in ("", "_l"):
-                i = model.actuator(name + side).id
-                model.actuator_gainprm[i, 2] *= flexor_strength / strength
-                model.actuator_biasprm[i, 2] *= flexor_strength / strength
+    if calibrated:
+        scale_mass(model)
+        for muscles, factor in MUSCLE_GROUPS.values():  # skalibrowana grupa ma własny mnożnik zamiast ogólnego
+            if factor is None:
+                continue
+            for name in muscles:
+                for side in ("", "_l"):
+                    i = model.actuator(name + side).id
+                    model.actuator_gainprm[i, 2] *= factor / strength
+                    model.actuator_biasprm[i, 2] *= factor / strength
     return model
 
 
@@ -223,8 +238,8 @@ class ChinUpEnv(gym.Env):
     frame_skip = 10
     success_bonus = 10.0
 
-    def __init__(self, knee_kg=1.0, strength=STRENGTH, render_mode=None, upright=True):
-        self.model = build_model(knee_kg, strength)
+    def __init__(self, knee_kg=1.0, strength=STRENGTH, render_mode=None, upright=True, calibrated=True):
+        self.model = build_model(knee_kg, strength, calibrated)
         self.hang_qpos = hang_state(self.model)  # przy okazji ustawia zaczepy w self.model
         self.data = mujoco.MjData(self.model)
         self.render_mode = render_mode

@@ -26,16 +26,16 @@ Kontynuacja z zapisanych modeli: `scripts/continue_from.sh`.
 - `--free-style` (zamach dozwolony) daje ciało prawie poziomo; właściciel tego nie chce.
 - Film (`video.py`): po zaliczeniu mięśnie puszczają w 0,5 s i nagranie trwa jeszcze 2 s.
 
-## Kalibracja siły (2026-12-27)
-- Właściciel: 183 cm, 92 kg, strict barbell curl 40 kg x6 (Epley: maks ok. 48 kg).
-- `scripts/curl.py` (zablokowane wszystko poza łokciami, BIC/BRA/BRD na 100%): mnożnik zginaczy **x1,33**
-  (`ELBOW_FLEXOR_STRENGTH`). Zależy od górnego zakresu: 105° -> 1,25, 115° -> 1,33, 125° -> 1,44 (model jest
-  najsłabszy na samej górze). Film: `docs/curl_40kg.mp4`. Reszta mięśni w curlu x1.
-- Chin-up nadal ma wszystko x3 (modele tak trenowane); `build_model(flexor_strength=...)` jest tylko opcją.
-- Model: 169 cm, 104 kg; masy i wzrostu jeszcze nie przeskalowano.
+## Kalibracja ciała (2026-12-27), opis metody: `docs/kalibracja_sily.md`
+- Ciało przeskalowane do właściciela (183 cm, 92 kg), domyślnie w `build_model` (`gym_sim/body.py`).
+- Siła per grupa mięśni z osobnego testu (`MUSCLE_GROUPS`), nie jeden mnożnik na całe ciało (ustalenie właściciela).
+  Zginacze łokcia **x1,23** (strict curl 40 kg x6). Reszta, w tym plecy, tymczasowo x3.
+- `models/chinup_nadchwyt/` i `demos/` są sprzed skalowania (`calibrated=False`, `video.py --uncalibrated`).
+  Na skalibrowanym ciele nie sprawdzono jeszcze, czy podciągnięcie jest wykonalne; potrzebny nowy
+  `feasibility.py` i trening. `docs/curl_40kg.mp4` też jest sprzed skalowania (mnożnik 1,33).
 
 ## Czego brakuje (omówione, niezrobione)
-- Kalibracja pleców (czekamy na pullover / wiosło / maks w podciąganiu) i skalowanie masy do 92 kg.
+- Kalibracja pleców (czekamy na pullover / wiosło; maks w podciąganiu nadchwytem jako sprawdzian).
 - Kara za wysiłek w nagrodzie: typowa w biomechanice dla naturalniejszego ruchu; na razie jej nie ma.
 - Na filmie z 10 kg ciało odchyla się (tułów do 32°, nogi do 38°): mieści się w zasadach, można zaostrzyć.
 - Modele sprawdzane jedną próbą z tego samego startu, bez zaburzeń; jeden przebieg treningu.
