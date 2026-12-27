@@ -131,6 +131,11 @@ class Progress(BaseCallback):
                 save(self.model, self.out, "best")
             # następny ciężar: model radzi sobie i w treningu, i w próbie bez losowości
             mastered = len(recent) >= 100 and np.mean([s for s, _ in recent]) >= self.args.advance and success
+            raise_target = any(t > self.args.target for t in self.args.target_ladder)
+            if mastered and raise_target:
+                save(self.model, self.out, f"best_{self.args.target:g}m")
+                self.advance = True
+                return False
             if mastered and any(kg > self.args.knee_kg for kg in self.args.ladder):
                 save(self.model, self.out, f"best_{self.args.knee_kg:g}kg")
                 self.advance = True
@@ -171,6 +176,8 @@ if __name__ == "__main__":
     parser.add_argument("--knee-kg", type=float, help="łączny ciężar przy kolanach na start [kg] (domyślnie 1 albo z --resume)")
     parser.add_argument("--ladder", type=lambda s: [float(x) for x in s.split(",")], default=[],
                         help="kolejne ciężary, np. 5,10,20: przejście po opanowaniu poprzedniego")
+    parser.add_argument("--target-ladder", type=lambda s: [float(x) for x in s.split(",")], default=[],
+                        help="kolejne progi brody [m], np. 2.2,2.3,2.36: przejście po opanowaniu poprzedniego")
     parser.add_argument("--advance", type=float, default=0.9, help="udział zaliczeń potrzebny do zwiększenia ciężaru")
     parser.add_argument("--free-style", action="store_true", help="bez wymogu pionu: zamach dozwolony")
     parser.add_argument("--buffer", type=int, default=1_000_000)
@@ -215,8 +222,14 @@ if __name__ == "__main__":
             model.learn(end - model.num_timesteps, callback=progress, reset_num_timesteps=False)
             if not progress.advance:
                 break
-            args.knee_kg = min(kg for kg in args.ladder if kg > args.knee_kg)
-            print(f"=== opanowane, zwiększam ciężar do {args.knee_kg:g} kg ===", flush=True)
+            higher = [t for t in args.target_ladder if t > args.target]
+            if higher:
+                args.target = min(higher)
+                progress.eval_env.target = args.target
+                print(f"=== opanowane, podnoszę próg do {args.target:g} m ===", flush=True)
+            else:
+                args.knee_kg = min(kg for kg in args.ladder if kg > args.knee_kg)
+                print(f"=== opanowane, zwiększam ciężar do {args.knee_kg:g} kg ===", flush=True)
             normalizer = model.get_vec_normalize_env()
             normalizer.venv.close()
             following = VecNormalize(vec_env(), norm_reward=False)

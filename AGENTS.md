@@ -67,6 +67,22 @@ Test statyczny w pozach z udanego ruchu starego modelu; najgorszy punkt to broda
 - OpenSim, Seth 2019: łopatka ruchoma niezależnie, ale to sam bark i inny symulator.
 - Wniosek: na razie zostać przy obecnym; zmiana = od nowa poza, chwyt, kalibracja i trening, zysk niepewny.
 
+## Strict podciągnięcie na skalibrowanym ciele (2026-12-27): DZIAŁA
+- Sterowanie: mięśnie barków, pleców (LAT), rąk i dłoni **osobno** (lewa i prawa też), nogi i tułów w grupach:
+  150 wyjść (`muscle_groups(split_upper=True)`, domyślne dla `calibrated=True`; modele niekalibrowane: 39 grup).
+- Zaliczenie wymaga teraz pionu (tułów i nogi <= 45°) **przez całą próbę**, nie tylko na górze.
+- Szukanie ruchu (CEM, `demos/chinup_calibrated_strict_1kg.npy`, start ze starego ruchu x3): broda **2,305 m** w 1,3 s,
+  tułów 44°, nogi 41°. Ok. 200 pokoleń po 256, ok. 55 min na 16 vCPU.
+- Sieć (`models/calibrated_strict/`, 450 tys. kroków, ok. 30 min): broda 2,251 m (próg 2,25), 1,1 s, 39°;
+  20/20 prób z zaburzonym startem. Po 450 tys. trening się rozjechał (SAC), zapisany jest najlepszy model.
+- **Jeszcze nie ma brody nad drążkiem** (góra 2,32, próg docelowy 2,36): brakuje 1,5 cm w CEM, 7 cm w sieci.
+  Następny krok: dłuższy trening `train.py --demo ... --target 2.25 --target-ladder 2.28,2.3,2.32,2.34,2.36`.
+- Na filmie ciało odchyla się ok. 40° (mieści się w regule 45°, wizualnie da się zaostrzyć).
+```bash
+MUJOCO_GL=egl .venv/bin/python scripts/video.py models/calibrated_strict --target 2.25
+MUJOCO_GL=egl .venv/bin/python scripts/video.py runs/x --plan demos/chinup_calibrated_strict_1kg.npy --target 2.30
+```
+
 ## Czego brakuje (omówione, niezrobione)
 - Podciąganie właściciela (+50 kg) NIE służy do kalibracji (ćwiczenie zbyt bliskie symulowanemu); tylko jako
   sygnał, że model, który nie podciąga się z 1 kg, jest gdzieś wyraźnie zaniżony.
@@ -95,7 +111,7 @@ MSK-Bench (commit 38bc257, pobierany do `external/`):
   Nowe: `models/chinup_nadchwyt/` (1, 5, 10 kg, ok. 250 tys. kroków, ok. 20 min na podzie).
 
 ## RunPod
-- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 5,59 $.
+- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 3,99 $.
 - Sterowanie: `scripts/pod/pod.py` (create/exec/put/get/status/kill). Pod sam się usuwa po zadanym czasie;
   dysk znika razem z nim, więc wyniki pobrać wcześniej. Zawsze na końcu `kill` i `status`.
 - SSH i rest.runpod.io nie działają z sesji w chmurze; działa GraphQL i proxy HTTPS poda.

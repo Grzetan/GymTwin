@@ -13,7 +13,7 @@ from stable_baselines3 import SAC
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 from gym_sim.chinup_env import ChinUpEnv, BAR, ARM
 P=str(ROOT/'models/chinup_nadchwyt')+'/'
-old=ChinUpEnv(knee_kg=1,calibrated=False); new=ChinUpEnv(knee_kg=1)
+old=ChinUpEnv(knee_kg=1,calibrated=False); new=ChinUpEnv(knee_kg=1,split_upper=False)
 n=VecNormalize.load(P+'best_1kg_norm.pkl',DummyVecEnv([lambda:old])); pi=SAC.load(P+'best_1kg.zip',device='cpu')
 old.reset(seed=0); old._reset_data(0.0); o=old._obs(); traj=[old.data.qpos.copy()]
 for i in range(250):

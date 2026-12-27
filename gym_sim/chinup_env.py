@@ -215,8 +215,16 @@ def hang_state(model):
     return data.qpos.copy()
 
 
-def muscle_groups(model):
-    """Dla każdego mięśnia numer sterującego nim wyjścia: grupy DynSyn z MSK-Bench, lewa strona = prawa."""
+# po jednym mięśniu z każdej grupy DynSyn barków, rąk i dłoni (i najszerszego): te grupy rozbijamy
+UPPER_MARKERS = ("DELT1", "SUPSP", "LAT1", "PECM1", "CORB", "TRIlong", "BIClong", "ECRL", "FCR", "PT", "FDS5", "EDC5",
+                 "EPL", "RI2", "LU_LB2")
+
+
+def muscle_groups(model, split_upper=False):
+    """Dla każdego mięśnia numer sterującego nim wyjścia: grupy DynSyn z MSK-Bench, lewa strona = prawa.
+
+    split_upper: mięśnie górnej części ciała osobno (także lewa i prawa). Z grupami ludzik potrzebował ok. 2x więcej
+    siły, żeby się podciągnąć (scripts/hold_test.py)."""
     config = Path(msk_bench.__file__).parents[1] / "rl_paradigms/msgym/configs/msk_bench_chin_up.json"
     group = np.zeros(model.nu, int)
     for number, members in enumerate(json.loads(config.read_text())["agent_kwargs"]["policy_kwargs"]["dynsyn"]):
@@ -226,6 +234,9 @@ def muscle_groups(model):
         left = left_name(model, actuator, mujoco.mj_id2name(model, actuator, right))
         if left:
             group[model.actuator(left).id] = group[right]
+    if split_upper:
+        upper = np.isin(group, [group[model.actuator(name).id] for name in UPPER_MARKERS])
+        group[upper] = group.max() + 1 + np.arange(upper.sum())
     return np.unique(group, return_inverse=True)[1]
 
 
@@ -241,7 +252,7 @@ class ChinUpEnv(gym.Env):
     success_bonus = 10.0
 
     def __init__(self, knee_kg=1.0, strength=None, render_mode=None, upright=True, calibrated=True,
-                 target=TARGET):
+                 target=TARGET, split_upper=None):
         self.target = target  # wysokość brody [m], od której próba jest zaliczona
         self.model = build_model(knee_kg, strength, calibrated)
         self.hang_qpos = hang_state(self.model)  # przy okazji ustawia zaczepy w self.model
@@ -249,7 +260,8 @@ class ChinUpEnv(gym.Env):
         self.render_mode = render_mode
         self.upright = upright  # False: dowolna technika, także zamach
         self._renderer = None
-        self.group = muscle_groups(self.model)
+        # domyślnie razem z kalibracją; modele sprzed skalowania były trenowane na grupach
+        self.group = muscle_groups(self.model, calibrated if split_upper is None else split_upper)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (self.group.max() + 1,), np.float32)
         self._reset_data(noise=0.0)
         self.hang_chin_z = float(self.chin()[2])
@@ -278,6 +290,7 @@ class ChinUpEnv(gym.Env):
 
     def _reset_data(self, noise):
         self.elbow_worst = 0.0
+        self.tilt_worst = 0.0
         mujoco.mj_resetData(self.model, self.data)
         self.data.qpos[:] = self.hang_qpos
         if noise:
@@ -301,12 +314,13 @@ class ChinUpEnv(gym.Env):
         trunk, legs = self.tilt()
         elbow = self.elbow_back()
         self.elbow_worst = max(self.elbow_worst, elbow)
+        self.tilt_worst = max(self.tilt_worst, trunk, legs)
         # rozsypana fizyka (ostrzeżenie MuJoCo albo absurdalne prędkości) to nigdy nie jest zaliczenie
         unstable = (not np.isfinite(self.data.qpos).all() or any(w.number for w in self.data.warning)
                     or float(np.abs(self.data.qvel).max()) > MAX_SPEED)
         if unstable:
             chin_z = self.hang_chin_z
-        success = not unstable and chin_z > self.target and self.elbow_worst <= ELBOW_LIMIT and (not self.upright or max(trunk, legs) <= UPRIGHT_LIMIT)
+        success = not unstable and chin_z > self.target and self.elbow_worst <= ELBOW_LIMIT and (not self.upright or self.tilt_worst <= UPRIGHT_LIMIT)  # strict: pion przez całą próbę
         reward = -float(np.clip((self.target - chin_z) / (self.target - self.hang_chin_z), 0, 1))
         if self.upright:  # 1 punkt kary za każde 30 stopni ponad swobodny zakres
             reward -= (max(trunk - TRUNK_FREE, 0) + max(legs - LEGS_FREE, 0)) / 30

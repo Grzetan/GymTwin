@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gym_sim.chinup_env import ELBOW_LIMIT, TARGET, UPRIGHT_LIMIT, ChinUpEnv
+from gym_sim.chinup_env import ELBOW_LIMIT, TARGET, UPRIGHT_LIMIT, ChinUpEnv, muscle_groups
 
 STEPS, KEYS = 125, 6  # 2,5 s ruchu, 6 punktów w czasie
 env = None
@@ -26,6 +26,19 @@ def plan(params):
     keys = params.reshape(KEYS, -1)
     at = np.linspace(0, KEYS - 1, STEPS)
     return np.array([np.interp(at, np.arange(KEYS), column) for column in keys.T]).T
+
+
+def load_params(path, env):
+    """Zapisany ruch; ruch z modelu grupowanego (39 wyjść) przelicza na obecne sterowanie."""
+    params = np.load(path)
+    size = env.action_space.shape[0]
+    if params.size == KEYS * size:
+        return params
+    old = muscle_groups(env.model)
+    keys = params.reshape(KEYS, old.max() + 1)
+    column = np.zeros(size, int)
+    column[env.group] = old  # z której dawnej grupy pochodzi każde nowe wyjście
+    return keys[:, column].ravel()
 
 
 def rollout(params):
@@ -67,7 +80,7 @@ if __name__ == "__main__":
     size = KEYS * env.action_space.shape[0]
     mean, std = np.zeros(size), np.full(size, 0.7)
     if args.init:
-        mean, std = np.load(args.init), np.full(size, 0.3)
+        mean, std = load_params(args.init, env), np.full(size, 0.3)
     record = -1e9
     with mp.get_context("spawn").Pool(args.workers, init, options) as pool:
         for generation in range(args.generations):
