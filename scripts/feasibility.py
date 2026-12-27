@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Czy ten ludzik w ogóle może się podciągnąć? Optymalizacja (CEM) przebiegu pobudzeń w czasie, bez sieci.
 
-python scripts/feasibility.py [--strength 3.0] [--generations 40] [--out runs/feasibility]
+python scripts/feasibility.py [--strength X] [--generations 40] [--out runs/feasibility]
 """
 import argparse, multiprocessing as mp, sys, time
 from pathlib import Path
@@ -44,7 +44,7 @@ def rollout(params):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--strength", type=float, default=3.0)
+    parser.add_argument("--strength", type=float)
     parser.add_argument("--knee-kg", type=float, default=1.0)
     parser.add_argument("--generations", type=int, default=40)
     parser.add_argument("--population", type=int, default=96)
@@ -73,7 +73,7 @@ if __name__ == "__main__":
             height = results[order[0]][1]
             if results[order[0]][0] > record:
                 record = results[order[0]][0]
-                np.save(out / f"strict_x{args.strength}.npy", population[order[0]])
+                np.save(out / "strict.npy", population[order[0]])
             print(f"pokolenie {generation}: broda {height:.3f} m (cel {TARGET:.2f}), {time.time() - start:.0f} s", flush=True)
             if height > TARGET + 0.005:  # z małym zapasem, żeby przykład przechodził też z szumem
                 print("ZALICZONE")

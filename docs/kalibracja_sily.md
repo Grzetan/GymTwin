@@ -22,7 +22,16 @@ Metoda (przykład: `scripts/curl.py`):
 | Grupa | Mięśnie | Test | Mnożnik |
 |---|---|---|---|
 | zginacze łokcia | BIClong, BICshort, BRA, BRD | strict barbell curl 40 kg x6 | **1,23** |
-| ciągnące ramię w dół | LAT1-3, TMAJ, PECM2-3, DELT3, TRIlong | pullover / wiosło hantlem | brak danych (x3) |
+| ciągnące ramię w dół | LAT1-3, TMAJ, PECM2-3, DELT3, TRIlong | wiosłowanie hantlem 50 kg x8 | **1,34** |
+| wszystkie pozostałe | - | średnia z powyższych | **1,29** |
+
+### Wiosłowanie (`scripts/row.py`)
+Tułów 10° nad poziomem i zamrożony, jeden stopień swobody (kąt barku), łokieć zgina się tak, że przedramię wisi
+pionowo. Pobudzenia zginaczy i mięśni ciągnących są w każdej chwili dobierane (programowanie liniowe) tak, żeby
+ciągnąć najmocniej bez ruszania przedramienia z pionu. Zginacze mają mnożnik z curla. Maks: 63 kg.
+Ruch kończy się 10° przed linią tułowia. Wrażliwość mnożnika: koniec 0° -> 1,71, 20° -> 1,03, tułów 30° -> 1,03.
+Ten test jest dużo mniej pewny niż curl. Model nie ma czworobocznego ani równoległobocznych (ściąganie łopatek),
+więc ich udział wpada w mnożnik tej grupy.
 
 Sprawdzian całości (nie do strojenia): maks w podciąganiu nadchwytem z ciężarem.
 
@@ -34,4 +43,5 @@ Sprawdzian całości (nie do strojenia): maks w podciąganiu nadchwytem z cięż
 
 ```bash
 .venv/bin/python scripts/curl.py --kg 40 --reps 6 --video runs/curl.mp4
+.venv/bin/python scripts/row.py --kg 50 --reps 8
 ```

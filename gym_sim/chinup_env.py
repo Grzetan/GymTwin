@@ -21,14 +21,15 @@ TARGET = BAR_TOP + 0.04  # broda musi być 4 cm nad górą drążka (przy 5 cm b
 TRUNK_FREE, LEGS_FREE = 30.0, 40.0  # odchylenie od pionu bez kary [stopnie]
 UPRIGHT_LIMIT = 45.0  # przy większym odchyleniu broda nad drążkiem się nie liczy
 ELBOW_FREE, ELBOW_LIMIT = 0.05, 0.08  # o tyle metrów łokieć może cofnąć się za linię bark-nadgarstek: bez kary / zaliczone
-STRENGTH = 3.0  # domyślny mnożnik siły: przy 1.0 model nie podciągnie nawet własnego ciała
+STRENGTH = 3.0  # mnożnik dla ciała sprzed kalibracji (calibrated=False)
 # Siła kalibrowana osobno dla każdej grupy, z osobnego testu (docs/kalibracja_sily.md): (mięśnie, mnożnik).
-# None = jeszcze nieskalibrowana, dostaje ogólny `strength`.
+# Mięśnie spoza grup dostają średnią z mnożników grup (ustalenie właściciela).
 MUSCLE_GROUPS = {
     "zginacze_lokcia": (("BIClong", "BICshort", "BRA", "BRD"), 1.23),  # strict barbell curl 40 kg x6
-    "ciagnace_ramie": (("LAT1", "LAT2", "LAT3", "TMAJ", "PECM2", "PECM3", "DELT3", "TRIlong"), None),  # pullover / wiosło
+    "ciagnace_ramie": (("LAT1", "LAT2", "LAT3", "TMAJ", "PECM2", "PECM3", "DELT3", "TRIlong"), 1.34),  # wiosłowanie hantlem 50 kg x8
 }
 ELBOW_FLEXORS = MUSCLE_GROUPS["zginacze_lokcia"][0]
+OTHER_STRENGTH = float(np.mean([factor for _, factor in MUSCLE_GROUPS.values()]))
 GRIP = 0.22  # połowa rozstawu nadgarstków [m]
 CHIN = "chin"
 # (prawa, lewa) nazwy stawów ręki
@@ -77,8 +78,10 @@ def _mirror_left_joints(model):
             model.jnt_axis[left] *= -1
 
 
-def build_model(knee_kg=1.0, strength=STRENGTH, calibrated=True):
+def build_model(knee_kg=1.0, strength=None, calibrated=True):
     """calibrated: ciało 183 cm / 92 kg i skalibrowane grupy z MUSCLE_GROUPS; False: model jak w models/chinup_nadchwyt."""
+    if strength is None:
+        strength = OTHER_STRENGTH if calibrated else STRENGTH
     spec = mujoco.MjSpec.from_file(str(XML))
     size = HEIGHT / MODEL_HEIGHT if calibrated else 1.0
     if calibrated:
@@ -110,8 +113,6 @@ def build_model(knee_kg=1.0, strength=STRENGTH, calibrated=True):
     if calibrated:
         scale_mass(model)
         for muscles, factor in MUSCLE_GROUPS.values():  # skalibrowana grupa ma własny mnożnik zamiast ogólnego
-            if factor is None:
-                continue
             for name in muscles:
                 for side in ("", "_l"):
                     i = model.actuator(name + side).id
@@ -238,7 +239,7 @@ class ChinUpEnv(gym.Env):
     frame_skip = 10
     success_bonus = 10.0
 
-    def __init__(self, knee_kg=1.0, strength=STRENGTH, render_mode=None, upright=True, calibrated=True):
+    def __init__(self, knee_kg=1.0, strength=None, render_mode=None, upright=True, calibrated=True):
         self.model = build_model(knee_kg, strength, calibrated)
         self.hang_qpos = hang_state(self.model)  # przy okazji ustawia zaczepy w self.model
         self.data = mujoco.MjData(self.model)

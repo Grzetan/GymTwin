@@ -167,7 +167,7 @@ if __name__ == "__main__":
     parser.add_argument("--resume", help="katalog poprzedniego treningu (kontynuacja w tym samym miejscu)")
     parser.add_argument("--steps", type=int, default=20_000_000)
     parser.add_argument("--envs", type=int, default=min(os.cpu_count(), 24), help="równoległe symulacje")
-    parser.add_argument("--strength", type=float, default=3.0, help="mnożnik siły mięśni")
+    parser.add_argument("--strength", type=float, help="mnożnik mięśni spoza skalibrowanych grup (domyślnie z kalibracji)")
     parser.add_argument("--knee-kg", type=float, help="łączny ciężar przy kolanach na start [kg] (domyślnie 1 albo z --resume)")
     parser.add_argument("--ladder", type=lambda s: [float(x) for x in s.split(",")], default=[],
                         help="kolejne ciężary, np. 5,10,20: przejście po opanowaniu poprzedniego")

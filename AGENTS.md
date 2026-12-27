@@ -29,13 +29,15 @@ Kontynuacja z zapisanych modeli: `scripts/continue_from.sh`.
 ## Kalibracja ciała (2026-12-27), opis metody: `docs/kalibracja_sily.md`
 - Ciało przeskalowane do właściciela (183 cm, 92 kg), domyślnie w `build_model` (`gym_sim/body.py`).
 - Siła per grupa mięśni z osobnego testu (`MUSCLE_GROUPS`), nie jeden mnożnik na całe ciało (ustalenie właściciela).
-  Zginacze łokcia **x1,23** (strict curl 40 kg x6). Reszta, w tym plecy, tymczasowo x3.
+  Zginacze łokcia **x1,23** (strict curl 40 kg x6), ciągnące ramię **x1,34** (wiosło hantlem 50 kg x8,
+  `scripts/row.py`, niepewne: 1,0-1,7), reszta średnia **x1,29** (ustalenie właściciela). Siła x3 to już tylko
+  `calibrated=False`.
 - `models/chinup_nadchwyt/` i `demos/` są sprzed skalowania (`calibrated=False`, `video.py --uncalibrated`).
   Na skalibrowanym ciele nie sprawdzono jeszcze, czy podciągnięcie jest wykonalne; potrzebny nowy
   `feasibility.py` i trening. `docs/curl_40kg.mp4` też jest sprzed skalowania (mnożnik 1,33).
 
 ## Czego brakuje (omówione, niezrobione)
-- Kalibracja pleców (czekamy na pullover / wiosło; maks w podciąganiu nadchwytem jako sprawdzian).
+- Sprawdzian kalibracji: maks właściciela w podciąganiu nadchwytem (jeszcze nie podany).
 - Kara za wysiłek w nagrodzie: typowa w biomechanice dla naturalniejszego ruchu; na razie jej nie ma.
 - Na filmie z 10 kg ciało odchyla się (tułów do 32°, nogi do 38°): mieści się w zasadach, można zaostrzyć.
 - Modele sprawdzane jedną próbą z tego samego startu, bez zaburzeń; jeden przebieg treningu.

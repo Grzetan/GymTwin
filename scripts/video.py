@@ -16,7 +16,7 @@ from feasibility import plan
 parser = argparse.ArgumentParser()
 parser.add_argument("run")
 parser.add_argument("--name", default="best")
-parser.add_argument("--strength", type=float, default=3.0)
+parser.add_argument("--strength", type=float)
 parser.add_argument("--uncalibrated", action="store_true", help="ciało sprzed skalowania (modele z models/chinup_nadchwyt)")
 parser.add_argument("--knee-kg", type=float, default=1.0)
 parser.add_argument("--free-style", action="store_true")
