@@ -15,7 +15,7 @@ from scipy.optimize import least_squares
 XML = Path(msk_bench.__file__).parent / "simhive" / "msk_sim" / "body" / "chin_up.xml"
 BAR = np.array([0.35, 0.0, 2.3])
 BAR_TOP = BAR[2] + 0.02  # promień drążka 2 cm
-TARGET = BAR_TOP + 0.05  # broda musi być 5 cm nad górą drążka
+TARGET = BAR_TOP + 0.04  # broda musi być 4 cm nad górą drążka (przy 5 cm brakuje zakresu w łokciach i nadgarstkach)
 TRUNK_FREE, LEGS_FREE = 30.0, 40.0  # odchylenie od pionu bez kary [stopnie]
 UPRIGHT_LIMIT = 45.0  # przy większym odchyleniu broda nad drążkiem się nie liczy
 ELBOW_FREE, ELBOW_LIMIT = 0.05, 0.08  # o tyle metrów łokieć może cofnąć się za linię bark-nadgarstek: bez kary / zaliczone

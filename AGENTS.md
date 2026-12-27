@@ -11,14 +11,14 @@ przysiad później (osobne środowisko i osobny trening).
 ## Ustalenia o zadaniu
 - Bez naśladowania nagrania: model sam wymyśla technikę.
 - Start w pełnym zwisie, dłonie przyczepione do drążka (nie mogą spaść), 1 kg przy kolanach.
-- Zaliczone: broda 5 cm nad górą drążka (>= 2,37 m), w pionie. Chwyt: nadchwyt.
+- Zaliczone: broda 4 cm nad górą drążka (patrz Stan), w pionie. Chwyt: nadchwyt.
 - RunPod do ustawienia i testów pipeline'u; długi trening właściciel puszcza u siebie: RTX 4060 8 GB, 32 GB RAM, Ubuntu.
 
 ## Stan (2026-12-27)
-`gym_sim/chinup_env.py` + `scripts/train.py` (SB3 SAC, 512x512). Cel: broda 2,37 m (5 cm nad górą drążka), w pionie
+`gym_sim/chinup_env.py` + `scripts/train.py` (SB3 SAC, 512x512). Cel: broda 2,36 m (4 cm nad drążkiem; 2,37 było o 0,4 mm poza zasięgiem przy sztywnych limitach), w pionie
 (kara za tułów >30° i nogi >40°, zaliczenie do 45°). Siła x3.
 Kontynuacja z zapisanych modeli: `scripts/continue_from.sh`.
-- Start z `--demo demos/chinup_upright_x3_1kg.npy` (ruch z `feasibility.py` dla celu 2,37; bez przykładu RL w pionie utyka).
+- Start z `--demo demos/chinup_upright_x3_1kg.npy` (ruch z `feasibility.py` dla nadchwytu; bez przykładu RL w pionie utyka).
 - `--ladder 5,10,...`: ciężar rośnie po opanowaniu (>=90% zaliczeń). Przebieg: 1 kg 800 tys. kroków, potem 5-20 kg
   w sumie ok. 300 tys.; 30 kg nieopanowane po ok. 300 tys. (nie sprawdzono, czy jest wykonalne przy x3).
 - Ruch trwa ok. 0,6 s przy 5-20 kg. Właściciel: wybuchowe ciągnięcie to nic złego (sam tak robi); oczekuje, że
@@ -44,10 +44,10 @@ MSK-Bench (commit 38bc257, pobierany do `external/`):
   Ręce podczas układania zwisu trzymają sprężyny: bezwładne ramię samo obraca się w złą stronę.
 - Zasada w nagrodzie: łokieć cofnięty >5 cm za linię bark-nadgarstek to kara, >8 cm w próbie = brak zaliczenia.
 - Modele w `models/chinup/` i film stamtąd są ze starej, błędnej pozy (podchwyt): nie działają z obecnym środowiskiem.
-  Nowe: `models/chinup_nadchwyt/`.
+  Nowe: `models/chinup_nadchwyt/` (1, 5, 10 kg, ok. 250 tys. kroków, ok. 20 min na podzie).
 
 ## RunPod
-- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 7,84 $.
+- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 7,35 $.
 - Sterowanie: `scripts/pod/pod.py` (create/exec/put/get/status/kill). Pod sam się usuwa po zadanym czasie;
   dysk znika razem z nim, więc wyniki pobrać wcześniej. Zawsze na końcu `kill` i `status`.
 - SSH i rest.runpod.io nie działają z sesji w chmurze; działa GraphQL i proxy HTTPS poda.

@@ -68,7 +68,7 @@ Minus oznacza, że model nie utrzyma własnej masy. Wyniki są wrażliwe na poz�
 `gym_sim/chinup_env.py`, test: `python scripts/test_env.py`. Zastępuje `MSKBenchChinUp-v0`, które startuje z brodą nad drążkiem i ma zbyt miękkie zaczepy dłoni (rozciągają się o ok. 20 cm).
 
 - poprawka modelu: w MSK-Bench osie stawów lewej ręki nie są lustrem prawej (poza łokciem), co wykręcało rękę; odwracamy je w `build_model`. Checkpointy i test siły sprzed tej poprawki dotyczą zepsutej ręki,
-- start: pełny zwis, podchwyt, dłonie na sztywno przyczepione do drążka (siła chwytu nie gra roli),
+- start: pełny zwis, nadchwyt, dłonie na sztywno przyczepione do drążka (siła chwytu nie gra roli),
 - 1 kg przy kolanach (po 0,5 kg), ciało 104 kg z ciężarkami,
 - zaliczone: broda na wysokości góry drążka z tolerancją 5 cm (≥ 2,27 m) przy ciele odchylonym od pionu najwyżej o 45°; za odchylenie tułowia ponad 30° i nóg ponad 40° jest kara (`--free-style` to wyłącza),
 - siła mięśni ×3 względem modelu z benchmarku (przy ×1 nie podciągnie własnego ciała),

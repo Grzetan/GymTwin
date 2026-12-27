@@ -49,6 +49,7 @@ if __name__ == "__main__":
     parser.add_argument("--generations", type=int, default=40)
     parser.add_argument("--population", type=int, default=96)
     parser.add_argument("--workers", type=int, default=mp.cpu_count())
+    parser.add_argument("--init", help="zacznij od zapisanego ruchu (.npy)")
     parser.add_argument("--out", default="runs/feasibility")
     args = parser.parse_args()
     out = Path(args.out)
@@ -57,6 +58,8 @@ if __name__ == "__main__":
     init(args.strength, args.knee_kg)
     size = KEYS * env.action_space.shape[0]
     mean, std = np.zeros(size), np.full(size, 0.7)
+    if args.init:
+        mean, std = np.load(args.init), np.full(size, 0.3)
     record = -1e9
     with mp.get_context("spawn").Pool(args.workers, init, (args.strength, args.knee_kg)) as pool:
         for generation in range(args.generations):
