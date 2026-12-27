@@ -46,6 +46,27 @@ Kontynuacja z zapisanych modeli: `scripts/continue_from.sh`.
 - Możliwa przyczyna: plecy niedoszacowane (wiosło daje 1,0-1,7; brak mięśni łopatek w modelu).
 - Naprawione: rozsypana fizyka (prędkości ~7e4) bywała zaliczana jako sukces; teraz `MAX_SPEED` w środowisku.
 
+## Dlaczego skalibrowany ludzik nie podciąga się w pionie (2026-12-27, `scripts/hold_test.py`)
+Test statyczny w pozach z udanego ruchu starego modelu; najgorszy punkt to broda 2,1-2,2 m (łokieć 120-130°):
+| sterowanie | potrzebna siła względem kalibracji (maks. do 2,30 m) |
+|---|---|
+| każdy mięsień osobno | x1,22 |
+| mięśnie rąk osobno, lewa = prawa (85 sterowań) | x1,85 |
+| obecne 39 grup | x2,46 |
+- Główny podejrzany: **grupowanie mięśni**. Jedna grupa to np. biceps + ramienny + ramienno-promieniowy + odwracacz,
+  inna: wszystkie 3 części naramiennego, inna: cały triceps. Ludzik nie może spiąć jednego bez drugiego.
+  Kalibracja (curl, wiosło) liczyła mięśnie osobno, więc siła w podciąganiu jest realnie mniejsza niż skalibrowana.
+- Zostaje niedobór ok. 20% nawet przy sterowaniu osobno (w granicach niepewności wiosła).
+- Ograniczenia: rozpęd pominięty; stary model x3 też wychodzi tu do x1,16 (na dole i górze ponad x2), a ruch wykonuje.
+  Wynik zależy od pozy, a w tych pozach liczą się też mięśnie przedramienia i nadgarstka.
+
+## Inne modele ciała (sprawdzone 2026-12-27)
+- Nasz model to MyoFullBody (416 mięśni). MS-Human-700 (huggingface BAAI/MS-Human-700, Apache-2.0, MuJoCo) ma
+  czworoboczny, zębaty przedni i dźwigacz łopatki oraz najszerszy w 14 pasmach zamiast 3; równoległobocznych nie znaleziono.
+- W obu łopatka jest sztywno sprzężona z uniesieniem ramienia, więc mięśnie łopatek w 700 nie poruszą nią niezależnie.
+- OpenSim, Seth 2019: łopatka ruchoma niezależnie, ale to sam bark i inny symulator.
+- Wniosek: na razie zostać przy obecnym; zmiana = od nowa poza, chwyt, kalibracja i trening, zysk niepewny.
+
 ## Czego brakuje (omówione, niezrobione)
 - Podciąganie właściciela (+50 kg) NIE służy do kalibracji (ćwiczenie zbyt bliskie symulowanemu); tylko jako
   sygnał, że model, który nie podciąga się z 1 kg, jest gdzieś wyraźnie zaniżony.
