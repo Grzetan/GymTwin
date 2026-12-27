@@ -1,7 +1,7 @@
 """Przeskalowanie ciała MSK-Bench pod właściciela: wzrost (wszystkie długości) i masa.
 
 Długości: kości, siatki, przyczepy i owijki mięśni, zakresy długości mięśni, stawy przesuwne. Drążek zostaje.
-Siły mięśni skaluje się osobno, z testów siłowych (scripts/curl.py).
+Siły mięśni skaluje się osobno, z testów siłowych (calibration/curl.py).
 """
 import mujoco
 import numpy as np

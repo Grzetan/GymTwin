@@ -5,7 +5,7 @@ Tułów prawie poziomo i zamrożony, ruch ma jeden stopień swobody: kąt barku.
 przedramię wisiało pionowo. W każdej chwili pobudzenia są dobierane tak, żeby ciągnąć jak najmocniej i nie
 ruszyć przedramienia z pionu (programowanie liniowe). Zginacze łokcia mają już swój mnożnik z curla.
 
-python scripts/row.py [--kg 50 --reps 8]
+python calibration/row.py [--kg 50 --reps 8]
 """
 import argparse, sys
 from pathlib import Path

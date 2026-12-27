@@ -4,7 +4,7 @@
 Wszystko jest zablokowane poza łokciami (liczone jako układ o jednym stopniu swobody), zginacze dostają 100%.
 Szukany jest mnożnik ich siły, przy którym szacowany maks (Epley) ledwo wchodzi.
 
-python scripts/curl.py [--kg 40 --reps 6] [--video runs/curl.mp4]
+python calibration/curl.py [--kg 40 --reps 6] [--video runs/curl.mp4]
 """
 import argparse, sys
 from pathlib import Path

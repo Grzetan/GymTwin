@@ -29,7 +29,7 @@ def plan(params):
 def rollout(params):
     env.reset(seed=0)
     env._reset_data(noise=0.0)
-    best, total = -1e9, 0.0
+    best, total, success = -1e9, 0.0, False
     for action in plan(params):
         _, _, done, _, info = env.step(action)
         # wysokość liczy się tylko w pionie i z łokciami przed ciałem
@@ -37,9 +37,10 @@ def rollout(params):
         height = info["chin_z"] if ok else env.hang_chin_z
         best = max(best, height)
         total += min(height, TARGET)
+        success = info["is_success"]
         if done:
             break
-    return (best if info["chin_z"] == info["chin_z"] else 0.0) + 0.2 * total / STEPS - max(env.elbow_worst - ELBOW_LIMIT, 0), best
+    return (best if info["chin_z"] == info["chin_z"] else 0.0) + 0.2 * total / STEPS - max(env.elbow_worst - ELBOW_LIMIT, 0) + success, best, success
 
 
 if __name__ == "__main__":
@@ -66,7 +67,7 @@ if __name__ == "__main__":
             start = time.time()
             population = np.clip(mean + std * rng.standard_normal((args.population, size)), -1, 1)
             results = pool.map(rollout, population)
-            order = np.argsort([score for score, _ in results])[::-1]
+            order = np.argsort([result[0] for result in results])[::-1]
             elite = population[order[:args.population // 8]]
             mean = elite.mean(0)
             std = np.maximum(elite.std(0), 0.1)
@@ -75,6 +76,6 @@ if __name__ == "__main__":
                 record = results[order[0]][0]
                 np.save(out / "strict.npy", population[order[0]])
             print(f"pokolenie {generation}: broda {height:.3f} m (cel {TARGET:.2f}), {time.time() - start:.0f} s", flush=True)
-            if height > TARGET + 0.005:  # z małym zapasem, żeby przykład przechodził też z szumem
+            if results[order[0]][2]:
                 print("ZALICZONE")
                 break

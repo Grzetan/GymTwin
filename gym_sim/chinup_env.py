@@ -22,7 +22,7 @@ TRUNK_FREE, LEGS_FREE = 30.0, 40.0  # odchylenie od pionu bez kary [stopnie]
 UPRIGHT_LIMIT = 45.0  # przy większym odchyleniu broda nad drążkiem się nie liczy
 ELBOW_FREE, ELBOW_LIMIT = 0.05, 0.08  # o tyle metrów łokieć może cofnąć się za linię bark-nadgarstek: bez kary / zaliczone
 STRENGTH = 3.0  # mnożnik dla ciała sprzed kalibracji (calibrated=False)
-# Siła kalibrowana osobno dla każdej grupy, z osobnego testu (docs/kalibracja_sily.md): (mięśnie, mnożnik).
+# Siła kalibrowana osobno dla każdej grupy, z osobnego testu (calibration/README.md): (mięśnie, mnożnik).
 # Mięśnie spoza grup dostają średnią z mnożników grup (ustalenie właściciela).
 MUSCLE_GROUPS = {
     "zginacze_lokcia": (("BIClong", "BICshort", "BRA", "BRD"), 1.23),  # strict barbell curl 40 kg x6
