@@ -9,15 +9,15 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gym_sim.chinup_env import TARGET, ChinUpEnv
+from gym_sim.chinup_env import TARGET, UPRIGHT_LIMIT, ChinUpEnv
 
 STEPS, KEYS = 125, 6  # 2,5 s ruchu, 6 punktów w czasie
 env = None
 
 
-def init(strength):
+def init(strength, knee_kg=1.0):
     global env
-    env = ChinUpEnv(strength=strength)
+    env = ChinUpEnv(strength=strength, knee_kg=knee_kg)
 
 
 def plan(params):
@@ -32,8 +32,10 @@ def rollout(params):
     best, total = -1e9, 0.0
     for action in plan(params):
         _, _, done, _, info = env.step(action)
-        best = max(best, info["chin_z"])
-        total += min(info["chin_z"], TARGET)
+        upright = max(info["trunk"], info["legs"]) <= UPRIGHT_LIMIT  # wysokość liczy się tylko w pionie
+        height = info["chin_z"] if upright else env.hang_chin_z
+        best = max(best, height)
+        total += min(height, TARGET)
         if done:
             break
     return (best if info["chin_z"] == info["chin_z"] else 0.0) + 0.2 * total / STEPS, best
@@ -42,6 +44,7 @@ def rollout(params):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--strength", type=float, default=3.0)
+    parser.add_argument("--knee-kg", type=float, default=1.0)
     parser.add_argument("--generations", type=int, default=40)
     parser.add_argument("--population", type=int, default=96)
     parser.add_argument("--workers", type=int, default=mp.cpu_count())
@@ -50,11 +53,11 @@ if __name__ == "__main__":
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
-    init(args.strength)
+    init(args.strength, args.knee_kg)
     size = KEYS * env.action_space.shape[0]
     mean, std = np.zeros(size), np.full(size, 0.7)
     record = -1e9
-    with mp.get_context("spawn").Pool(args.workers, init, (args.strength,)) as pool:
+    with mp.get_context("spawn").Pool(args.workers, init, (args.strength, args.knee_kg)) as pool:
         for generation in range(args.generations):
             start = time.time()
             population = np.clip(mean + std * rng.standard_normal((args.population, size)), -1, 1)
@@ -66,8 +69,8 @@ if __name__ == "__main__":
             height = results[order[0]][1]
             if results[order[0]][0] > record:
                 record = results[order[0]][0]
-                np.save(out / f"best_x{args.strength}.npy", population[order[0]])
+                np.save(out / f"strict_x{args.strength}.npy", population[order[0]])
             print(f"pokolenie {generation}: broda {height:.3f} m (cel {TARGET:.2f}), {time.time() - start:.0f} s", flush=True)
-            if height > TARGET:
+            if height > TARGET + 0.005:  # z małym zapasem, żeby przykład przechodził też z szumem
                 print("ZALICZONE")
                 break

@@ -15,10 +15,14 @@ przysiad później (osobne środowisko i osobny trening).
 - RunPod do ustawienia i testów pipeline'u; długi trening właściciel puszcza u siebie: RTX 4060 8 GB, 32 GB RAM, Ubuntu.
 
 ## Stan
-Działa: `gym_sim/chinup_env.py` (`GymSimChinUp-v0`) + `scripts/train.py` (SB3 SAC, sieć 512x512).
-Trening z 2026-12-27 (RTX PRO 4500, 32 vCPU, 24 środowiska, ok. 500 kroków/s): od ok. 500 tys. kroków ~100% zaliczeń,
-800 tys. kroków: broda 2,29 m w 1,7 s. Technika to mocny zamach (ciało prawie poziomo), stąd kara za odchylenie od pionu.
-Nietestowane: zwiększanie `--knee-kg` (czy +40 kg jest wykonalne), trening na komputerze właściciela.
+Działa: `gym_sim/chinup_env.py` (`GymSimChinUp-v0`) + `scripts/train.py` (SB3 SAC, sieć 512x512, 24 środowiska, ok. 500 kroków/s na podzie).
+- Dowolna technika (`--free-style`): ~100% zaliczeń od ok. 500 tys. kroków, ale to mocny zamach (ciało prawie poziomo).
+  Właściciel uznał, że za bardzo się buja.
+- W pionie (domyślnie; kara za tułów >30° i nogi >40°, zaliczenie tylko do 45°): sam RL utknął w wiszeniu (broda ok. 1,85 m
+  po 600 tys. kroków). Pomaga start z przykładu `--demo demos/chinup_upright_x3_1kg.npy` (ruch z `feasibility.py`,
+  nie z nagrania człowieka): 80% po 200 tys., 100% po 500 tys. kroków. Ruch trwa ok. 0,5 s, nierealnie szybko (siła x3).
+- Przykład dotyczy 1 kg i siły x3. Przy innym ciężarze: `--resume` z mniejszego ciężaru albo nowy `feasibility.py --knee-kg N`.
+- Nietestowane: zwiększanie `--knee-kg` (czy +40 kg jest wykonalne), trening na komputerze właściciela.
 
 ## Znalezione błędy i pułapki (nie odkrywać ponownie)
 MSK-Bench (commit 38bc257, pobierany do `external/`):
@@ -34,7 +38,7 @@ MSK-Bench (commit 38bc257, pobierany do `external/`):
 7. `scripts/chinup.py`, `scripts/strength_test.py` liczą na oryginalnym modelu (błędy 2 i 3): ich wyniki są nieaktualne.
 
 ## RunPod
-- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 9,13 $.
+- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 8,75 $.
 - Sterowanie: `scripts/pod/pod.py` (create/exec/put/get/status/kill). Pod sam się usuwa po zadanym czasie;
   dysk znika razem z nim, więc wyniki pobrać wcześniej. Zawsze na końcu `kill` i `status`.
 - SSH i rest.runpod.io nie działają z sesji w chmurze; działa GraphQL i proxy HTTPS poda.
@@ -47,7 +51,7 @@ MSK-Bench (commit 38bc257, pobierany do `external/`):
 ```bash
 bash scripts/setup_train.sh                      # instalacja (wcześniej: apt install git libegl1 libgl1, uv)
 .venv/bin/python scripts/test_env.py             # test środowiska
-.venv/bin/python scripts/train.py --out runs/x   # trening; --resume runs/x, --knee-kg, --strength
+.venv/bin/python scripts/train.py --out runs/x --demo demos/chinup_upright_x3_1kg.npy   # trening; --resume, --knee-kg, --strength
 MUJOCO_GL=egl .venv/bin/python scripts/video.py runs/x
 .venv/bin/python scripts/feasibility.py          # czy ruch jest w ogóle fizycznie wykonalny (CEM, bez sieci)
 ```

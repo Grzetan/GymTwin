@@ -17,6 +17,45 @@ from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import SubprocVecEnv, VecNormalize
 
 from gym_sim.chinup_env import TARGET, ChinUpEnv
+from feasibility import plan
+
+
+def seed_with_plan(model, path, steps=60_000, clone_updates=3000):
+    """Start z przykładem: wypełnia bufor ruchem z feasibility.py (z losowymi zaburzeniami) i uczy z niego
+    sieć sterującą, zanim zacznie się właściwy trening. Bez tego trudne ruchy (np. w pionie) są nie do trafienia."""
+    env = model.get_env()
+    actions = plan(np.load(path))
+    rng = np.random.default_rng(0)
+    noise = np.linspace(0.0, 0.3, env.num_envs)[:, None]
+    env.reset()
+    clock = np.zeros(env.num_envs, int)
+    successes = episodes = 0
+    obs = env.get_original_obs()
+    for _ in range(steps // env.num_envs):
+        action = actions[np.minimum(clock, len(actions) - 1)] + noise * rng.standard_normal((env.num_envs, actions.shape[1]))
+        action = np.clip(action, -1, 1).astype(np.float32)
+        _, reward, done, infos = env.step(action)
+        following = env.get_original_obs()
+        for i in np.flatnonzero(done):
+            following[i] = env.unnormalize_obs(infos[i]["terminal_observation"])
+            episodes += 1
+            successes += infos[i].get("is_success", False)
+        model.replay_buffer.add(obs, following, action, reward, done, infos)
+        obs = env.get_original_obs()
+        clock = np.where(done, 0, clock + 1)
+        # po wykonaniu ruchu i chwili przytrzymania zacznij od nowa
+        for i in np.flatnonzero(clock >= len(actions) + 25):
+            obs[i] = env.env_method("reset", indices=int(i))[0][0]
+            clock[i] = 0
+    print(f"przykład: {episodes} prób zakończonych, zaliczone {successes}", flush=True)
+    for _ in range(clone_updates):
+        batch = model.replay_buffer.sample(512, env=model.get_vec_normalize_env())
+        mean, _, _ = model.actor.get_action_dist_params(batch.observations)
+        loss = ((mean.tanh() - batch.actions) ** 2).mean()
+        model.actor.optimizer.zero_grad()
+        loss.backward()
+        model.actor.optimizer.step()
+    print(f"sieć po naśladowaniu przykładu: błąd {loss.item():.3f}", flush=True)
 
 
 class Progress(BaseCallback):
@@ -112,6 +151,7 @@ if __name__ == "__main__":
     parser.add_argument("--free-style", action="store_true", help="bez wymogu pionu: zamach dozwolony")
     parser.add_argument("--buffer", type=int, default=1_000_000)
     parser.add_argument("--eval-every", type=int, default=100_000)
+    parser.add_argument("--demo", help="ruch startowy z feasibility.py (.npy), tylko dla nowego treningu")
     args = parser.parse_args()
     out = Path(args.resume or args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -131,6 +171,9 @@ if __name__ == "__main__":
         model = SAC("MlpPolicy", env, buffer_size=args.buffer, batch_size=512, gamma=0.99, learning_rate=3e-4,
                     learning_starts=20_000, train_freq=1, gradient_steps=updates, ent_coef="auto_0.05",
                     policy_kwargs={"net_arch": [512, 512]}, seed=0, verbose=0)
+    if args.demo and not args.resume:
+        seed_with_plan(model, args.demo)
+        model.learning_starts = 0
     try:
         model.learn(args.steps, callback=Progress(out, args.eval_every, args), reset_num_timesteps=not args.resume)
     except KeyboardInterrupt:
