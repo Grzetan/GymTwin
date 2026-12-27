@@ -30,6 +30,7 @@ MUSCLE_GROUPS = {
 }
 ELBOW_FLEXORS = MUSCLE_GROUPS["zginacze_lokcia"][0]
 OTHER_STRENGTH = float(np.mean([factor for _, factor in MUSCLE_GROUPS.values()]))
+MAX_SPEED = 200.0  # [rad/s lub m/s]; w normalnym ruchu kilkanaście
 GRIP = 0.22  # połowa rozstawu nadgarstków [m]
 CHIN = "chin"
 # (prawa, lewa) nazwy stawów ręki
@@ -239,7 +240,9 @@ class ChinUpEnv(gym.Env):
     frame_skip = 10
     success_bonus = 10.0
 
-    def __init__(self, knee_kg=1.0, strength=None, render_mode=None, upright=True, calibrated=True):
+    def __init__(self, knee_kg=1.0, strength=None, render_mode=None, upright=True, calibrated=True,
+                 target=TARGET):
+        self.target = target  # wysokość brody [m], od której próba jest zaliczona
         self.model = build_model(knee_kg, strength, calibrated)
         self.hang_qpos = hang_state(self.model)  # przy okazji ustawia zaczepy w self.model
         self.data = mujoco.MjData(self.model)
@@ -298,12 +301,16 @@ class ChinUpEnv(gym.Env):
         trunk, legs = self.tilt()
         elbow = self.elbow_back()
         self.elbow_worst = max(self.elbow_worst, elbow)
-        success = chin_z > TARGET and self.elbow_worst <= ELBOW_LIMIT and (not self.upright or max(trunk, legs) <= UPRIGHT_LIMIT)
-        reward = -float(np.clip((TARGET - chin_z) / (TARGET - self.hang_chin_z), 0, 1))
+        # rozsypana fizyka (ostrzeżenie MuJoCo albo absurdalne prędkości) to nigdy nie jest zaliczenie
+        unstable = (not np.isfinite(self.data.qpos).all() or any(w.number for w in self.data.warning)
+                    or float(np.abs(self.data.qvel).max()) > MAX_SPEED)
+        if unstable:
+            chin_z = self.hang_chin_z
+        success = not unstable and chin_z > self.target and self.elbow_worst <= ELBOW_LIMIT and (not self.upright or max(trunk, legs) <= UPRIGHT_LIMIT)
+        reward = -float(np.clip((self.target - chin_z) / (self.target - self.hang_chin_z), 0, 1))
         if self.upright:  # 1 punkt kary za każde 30 stopni ponad swobodny zakres
             reward -= (max(trunk - TRUNK_FREE, 0) + max(legs - LEGS_FREE, 0)) / 30
         reward -= max(elbow - ELBOW_FREE, 0) / 0.1  # 1 punkt za każde 10 cm ponad swobodny zakres
-        unstable = not np.isfinite(self.data.qpos).all() or any(w.number for w in self.data.warning)
         if success:
             reward += self.success_bonus
         elif unstable:

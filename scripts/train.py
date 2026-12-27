@@ -82,7 +82,7 @@ class Progress(BaseCallback):
         self.next = self.num_timesteps + self.every
         self.start, self.first = time.time(), self.num_timesteps
         self.advance = False
-        self.eval_env = ChinUpEnv(knee_kg=self.args.knee_kg, strength=self.args.strength, upright=not self.args.free_style)
+        self.eval_env = ChinUpEnv(knee_kg=self.args.knee_kg, strength=self.args.strength, upright=not self.args.free_style, target=self.args.target)
         csv = self.out / "progress.csv"
         if not csv.exists():
             csv.write_text("kroki,kroki_na_s,zaliczone_proc,broda_srednia,broda_test,zaliczone_test,tulow_max_st,nogi_max_st,ciezar_kg,lokcie_cm\n")
@@ -121,7 +121,7 @@ class Progress(BaseCallback):
             with open(self.out / "progress.csv", "a") as f:
                 f.write(",".join(map(str, row)) + "\n")
             print(f"{self.args.knee_kg:g} kg | kroki {row[0]:>10} | {row[1]} kroków/s | zaliczone {row[2]}% | broda śr. {row[3]} test {row[4]} "
-                  f"(cel {TARGET:.2f}) tułów {row[6]}° nogi {row[7]}°{' ZALICZONE' if success else ''}", flush=True)
+                  f"(cel {self.args.target:.2f}) tułów {row[6]}° nogi {row[7]}°{' ZALICZONE' if success else ''}", flush=True)
             save(self.model, self.out, "last")
             # zaliczone próby są równe wysokością, więc nowsza zastępuje starszą
             score = height + (10 if success else 0)
@@ -150,10 +150,10 @@ class TrackHeight(__import__("gymnasium").Wrapper):
         return obs, reward, done, truncated, info
 
 
-def make_env(strength, knee_kg, upright):
+def make_env(strength, knee_kg, upright, target=TARGET):
     import gymnasium as gym
     import gym_sim.chinup_env  # noqa: F401  (rejestruje środowisko w procesie potomnym)
-    return TrackHeight(gym.make("GymSimChinUp-v0", strength=strength, knee_kg=knee_kg, upright=upright))
+    return TrackHeight(gym.make("GymSimChinUp-v0", strength=strength, knee_kg=knee_kg, upright=upright, target=target))
 
 
 def save(model, out, name):
@@ -175,6 +175,7 @@ if __name__ == "__main__":
     parser.add_argument("--free-style", action="store_true", help="bez wymogu pionu: zamach dozwolony")
     parser.add_argument("--buffer", type=int, default=1_000_000)
     parser.add_argument("--eval-every", type=int, default=100_000)
+    parser.add_argument("--target", type=float, default=TARGET, help="wysokość brody do zaliczenia [m]")
     parser.add_argument("--demo", help="ruch startowy z feasibility.py (.npy), tylko dla nowego treningu")
     args = parser.parse_args()
     out = Path(args.resume or args.out)
@@ -187,7 +188,7 @@ if __name__ == "__main__":
     def vec_env():
         (out / "knee_kg.txt").write_text(str(args.knee_kg))
         return make_vec_env(make_env, args.envs, seed=0, vec_env_cls=SubprocVecEnv, monitor_kwargs={"info_keywords": ()},
-                            env_kwargs={"strength": args.strength, "knee_kg": args.knee_kg, "upright": not args.free_style})
+                            env_kwargs={"strength": args.strength, "knee_kg": args.knee_kg, "upright": not args.free_style, "target": args.target})
 
     env = vec_env()
     updates = max(1, args.envs // 8)

@@ -36,6 +36,16 @@ Kontynuacja z zapisanych modeli: `scripts/continue_from.sh`.
   Na skalibrowanym ciele nie sprawdzono jeszcze, czy podciągnięcie jest wykonalne; potrzebny nowy
   `feasibility.py` i trening. Film z curla: `calibration/curl.mp4`.
 
+## Skalibrowane ciało: pierwsza próba podciągnięcia (2026-12-27)
+- Film `models/calibrated/pullup_1kg.mp4` (ruch `demos/chinup_calibrated_1kg.npy`, z optymalizacji, nie sieć):
+  broda 2,28 m, próg obniżony do `--target 2.27`. **To zamach (kip), nie strict**: tułów do 67°, nogi do 93°.
+  Stary `feasibility.py` sprawdzał pion tylko w chwili liczenia wysokości; teraz wymaga go przez cały ruch.
+- RL (SAC) w pionie nie nauczył się: ok. 2,1 m po 1 mln kroków (próg 2,27 i 2,36). Prawdopodobnie tyle wynosi
+  dziś sufit strict przy tej sile (niesprawdzone poprawionym `feasibility.py`).
+- 2,36 m nieosiągnięte (ok. 2,31 z zamachem). Przy sile x1,25 i x1,5 ponad kalibrację: ok. 2,34 (z luką jak wyżej).
+- Możliwa przyczyna: plecy niedoszacowane (wiosło daje 1,0-1,7; brak mięśni łopatek w modelu).
+- Naprawione: rozsypana fizyka (prędkości ~7e4) bywała zaliczana jako sukces; teraz `MAX_SPEED` w środowisku.
+
 ## Czego brakuje (omówione, niezrobione)
 - Właściciel nie podaje maksa w podciąganiu (ćwiczenie zbyt bliskie symulowanemu): nie prosić o niego.
 - Kara za wysiłek w nagrodzie: typowa w biomechanice dla naturalniejszego ruchu; na razie jej nie ma.

@@ -15,9 +15,11 @@ STEPS, KEYS = 125, 6  # 2,5 s ruchu, 6 punktów w czasie
 env = None
 
 
-def init(strength, knee_kg=1.0):
+def init(strength, knee_kg=1.0, free_style=False, boost=1.0):
     global env
-    env = ChinUpEnv(strength=strength, knee_kg=knee_kg)
+    env = ChinUpEnv(strength=strength, knee_kg=knee_kg, upright=not free_style)
+    env.model.actuator_gainprm[:, 2] *= boost  # diagnostyka: o ile więcej siły trzeba
+    env.model.actuator_biasprm[:, 2] *= boost
 
 
 def plan(params):
@@ -29,15 +31,17 @@ def plan(params):
 def rollout(params):
     env.reset(seed=0)
     env._reset_data(noise=0.0)
-    best, total, success = -1e9, 0.0, False
+    best, total, success, strict = -1e9, 0.0, False, True
     for action in plan(params):
         _, _, done, _, info = env.step(action)
         # wysokość liczy się tylko w pionie i z łokciami przed ciałem
-        ok = max(info["trunk"], info["legs"]) <= UPRIGHT_LIMIT and env.elbow_worst <= ELBOW_LIMIT
+        # w pionie przez CAŁY ruch: inaczej optymalizacja robi zamach i prostuje się dopiero na górze
+        strict = strict and (not env.upright or max(info["trunk"], info["legs"]) <= UPRIGHT_LIMIT)
+        ok = strict and env.elbow_worst <= ELBOW_LIMIT
         height = info["chin_z"] if ok else env.hang_chin_z
         best = max(best, height)
         total += min(height, TARGET)
-        success = info["is_success"]
+        success = info["is_success"] and ok
         if done:
             break
     return (best if info["chin_z"] == info["chin_z"] else 0.0) + 0.2 * total / STEPS - max(env.elbow_worst - ELBOW_LIMIT, 0) + success, best, success
@@ -51,18 +55,21 @@ if __name__ == "__main__":
     parser.add_argument("--population", type=int, default=96)
     parser.add_argument("--workers", type=int, default=mp.cpu_count())
     parser.add_argument("--init", help="zacznij od zapisanego ruchu (.npy)")
+    parser.add_argument("--free-style", action="store_true", help="zamach dozwolony")
+    parser.add_argument("--boost", type=float, default=1.0, help="mnożnik wszystkich mięśni ponad kalibrację")
     parser.add_argument("--out", default="runs/feasibility")
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
-    init(args.strength, args.knee_kg)
+    options = (args.strength, args.knee_kg, args.free_style, args.boost)
+    init(*options)
     size = KEYS * env.action_space.shape[0]
     mean, std = np.zeros(size), np.full(size, 0.7)
     if args.init:
         mean, std = np.load(args.init), np.full(size, 0.3)
     record = -1e9
-    with mp.get_context("spawn").Pool(args.workers, init, (args.strength, args.knee_kg)) as pool:
+    with mp.get_context("spawn").Pool(args.workers, init, options) as pool:
         for generation in range(args.generations):
             start = time.time()
             population = np.clip(mean + std * rng.standard_normal((args.population, size)), -1, 1)
