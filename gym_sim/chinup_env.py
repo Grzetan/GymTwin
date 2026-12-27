@@ -20,6 +20,8 @@ TRUNK_FREE, LEGS_FREE = 30.0, 40.0  # odchylenie od pionu bez kary [stopnie]
 UPRIGHT_LIMIT = 45.0  # przy większym odchyleniu broda nad drążkiem się nie liczy
 ELBOW_FREE, ELBOW_LIMIT = 0.05, 0.08  # o tyle metrów łokieć może cofnąć się za linię bark-nadgarstek: bez kary / zaliczone
 STRENGTH = 3.0  # domyślny mnożnik siły: przy 1.0 model nie podciągnie nawet własnego ciała
+ELBOW_FLEXORS = ("BIClong", "BICshort", "BRA", "BRD")  # siłę tej grupy kalibruje scripts/curl.py
+ELBOW_FLEXOR_STRENGTH = 1.33  # wynik kalibracji (curl 40 kg x6); chin-up jeszcze go domyślnie nie używa
 GRIP = 0.22  # połowa rozstawu nadgarstków [m]
 CHIN = "chin"
 # (prawa, lewa) nazwy stawów ręki
@@ -68,7 +70,7 @@ def _mirror_left_joints(model):
             model.jnt_axis[left] *= -1
 
 
-def build_model(knee_kg=1.0, strength=STRENGTH):
+def build_model(knee_kg=1.0, strength=STRENGTH, flexor_strength=None):
     spec = mujoco.MjSpec.from_file(str(XML))
     for tibia in ("tibia_r", "tibia_l"):  # ciężar po połowie na każde kolano
         if knee_kg > 0:
@@ -94,6 +96,12 @@ def build_model(knee_kg=1.0, strength=STRENGTH):
         for i in range(model.nu):
             model.actuator_gainprm[i, 2] *= strength
             model.actuator_biasprm[i, 2] *= strength
+    if flexor_strength is not None:  # skalibrowana grupa ma własny mnożnik zamiast ogólnego
+        for name in ELBOW_FLEXORS:
+            for side in ("", "_l"):
+                i = model.actuator(name + side).id
+                model.actuator_gainprm[i, 2] *= flexor_strength / strength
+                model.actuator_biasprm[i, 2] *= flexor_strength / strength
     return model
 
 
