@@ -22,8 +22,8 @@ kontynuacja: `scripts/continue_from.sh`.
 - Start z `--demo demos/chinup_upright_x3_1kg.npy` (ruch z `feasibility.py` dla celu 2,37; bez przykładu RL w pionie utyka).
 - `--ladder 5,10,...`: ciężar rośnie po opanowaniu (>=90% zaliczeń). Przebieg: 1 kg 800 tys. kroków, potem 5-20 kg
   w sumie ok. 300 tys.; 30 kg nieopanowane po ok. 300 tys. (nie sprawdzono, czy jest wykonalne przy x3).
-- Ruch trwa ok. 0,6 s przy 5-20 kg: nierealnie szybko. Do zrobienia później: dostosować siłę mięśni i ewentualnie
-  ograniczyć tempo.
+- Ruch trwa ok. 0,6 s przy 5-20 kg. Właściciel: wybuchowe ciągnięcie to nic złego (sam tak robi); oczekuje, że
+  przy ciężarze bliskim maksimum ruch sam zwolni (niesprawdzone). Do zrobienia później: dostosować siłę mięśni.
 - `--free-style` (zamach dozwolony) daje ciało prawie poziomo; właściciel tego nie chce.
 - Film (`video.py`): po zaliczeniu mięśnie puszczają w 0,5 s i nagranie trwa jeszcze 2 s.
 
