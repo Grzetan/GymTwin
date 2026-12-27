@@ -47,7 +47,8 @@ Kontynuacja z zapisanych modeli: `scripts/continue_from.sh`.
 - Naprawione: rozsypana fizyka (prędkości ~7e4) bywała zaliczana jako sukces; teraz `MAX_SPEED` w środowisku.
 
 ## Czego brakuje (omówione, niezrobione)
-- Właściciel nie podaje maksa w podciąganiu (ćwiczenie zbyt bliskie symulowanemu): nie prosić o niego.
+- Podciąganie właściciela (+50 kg) NIE służy do kalibracji (ćwiczenie zbyt bliskie symulowanemu); tylko jako
+  sygnał, że model, który nie podciąga się z 1 kg, jest gdzieś wyraźnie zaniżony.
 - Kara za wysiłek w nagrodzie: typowa w biomechanice dla naturalniejszego ruchu; na razie jej nie ma.
 - Na filmie z 10 kg ciało odchyla się (tułów do 32°, nogi do 38°): mieści się w zasadach, można zaostrzyć.
 - Modele sprawdzane jedną próbą z tego samego startu, bez zaburzeń; jeden przebieg treningu.
@@ -73,7 +74,7 @@ MSK-Bench (commit 38bc257, pobierany do `external/`):
   Nowe: `models/chinup_nadchwyt/` (1, 5, 10 kg, ok. 250 tys. kroków, ok. 20 min na podzie).
 
 ## RunPod
-- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 7,35 $.
+- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 5,59 $.
 - Sterowanie: `scripts/pod/pod.py` (create/exec/put/get/status/kill). Pod sam się usuwa po zadanym czasie;
   dysk znika razem z nim, więc wyniki pobrać wcześniej. Zawsze na końcu `kill` i `status`.
 - SSH i rest.runpod.io nie działają z sesji w chmurze; działa GraphQL i proxy HTTPS poda.
