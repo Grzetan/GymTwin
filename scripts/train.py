@@ -58,6 +58,20 @@ def seed_with_plan(model, path, steps=60_000, clone_updates=3000):
     print(f"sieć po naśladowaniu przykładu: błąd {loss.item():.3f}", flush=True)
 
 
+def fill_buffer(model, steps=30_000):
+    env = model.get_env()
+    env.reset()
+    obs = env.get_original_obs()
+    for _ in range(steps // env.num_envs):
+        action, _ = model.predict(env.normalize_obs(obs), deterministic=False)
+        _, reward, done, infos = env.step(action)
+        following = env.get_original_obs()
+        for i in np.flatnonzero(done):
+            following[i] = env.unnormalize_obs(infos[i]["terminal_observation"])
+        model.replay_buffer.add(obs, following, action, reward, done, infos)
+        obs = env.get_original_obs()
+
+
 class Progress(BaseCallback):
     def __init__(self, out, every, args):
         super().__init__()
@@ -180,10 +194,11 @@ if __name__ == "__main__":
     if args.resume:
         env = VecNormalize.load(str(out / "last_norm.pkl"), env)
         model = SAC.load(out / "last.zip", env=env)
-        if (out / "buffer.pkl").exists():
+        if (out / "buffer.pkl").exists():  # pickle: tylko własne treningi
             model.load_replay_buffer(out / "buffer.pkl")
-        else:
-            model.learning_starts = model.num_timesteps + 20_000
+        else:  # bez bufora: najpierw zbierz doświadczenia tą samą siecią (losowe akcje zepsułyby model)
+            fill_buffer(model)
+            model.learning_starts = 0
     else:
         env = VecNormalize(env, norm_reward=False)
         model = SAC("MlpPolicy", env, buffer_size=args.buffer, batch_size=512, gamma=0.99, learning_rate=3e-4,

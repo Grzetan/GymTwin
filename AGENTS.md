@@ -14,15 +14,18 @@ przysiad później (osobne środowisko i osobny trening).
 - Zaliczone: broda na wysokości góry drążka, może brakować 5 cm (>= 2,27 m).
 - RunPod do ustawienia i testów pipeline'u; długi trening właściciel puszcza u siebie: RTX 4060 8 GB, 32 GB RAM, Ubuntu.
 
-## Stan
-Działa: `gym_sim/chinup_env.py` (`GymSimChinUp-v0`) + `scripts/train.py` (SB3 SAC, sieć 512x512, 24 środowiska, ok. 500 kroków/s na podzie).
-- Dowolna technika (`--free-style`): ~100% zaliczeń od ok. 500 tys. kroków, ale to mocny zamach (ciało prawie poziomo).
-  Właściciel uznał, że za bardzo się buja.
-- W pionie (domyślnie; kara za tułów >30° i nogi >40°, zaliczenie tylko do 45°): sam RL utknął w wiszeniu (broda ok. 1,85 m
-  po 600 tys. kroków). Pomaga start z przykładu `--demo demos/chinup_upright_x3_1kg.npy` (ruch z `feasibility.py`,
-  nie z nagrania człowieka): 80% po 200 tys., 100% po 500 tys. kroków. Ruch trwa ok. 0,5 s, nierealnie szybko (siła x3).
-- Przykład dotyczy 1 kg i siły x3. Przy innym ciężarze: `--resume` z mniejszego ciężaru albo nowy `feasibility.py --knee-kg N`.
-- Nietestowane: zwiększanie `--knee-kg` (czy +40 kg jest wykonalne), trening na komputerze właściciela.
+## Stan (2026-12-27)
+`gym_sim/chinup_env.py` + `scripts/train.py` (SB3 SAC, 512x512). Cel: broda 2,37 m (5 cm nad górą drążka), w pionie
+(kara za tułów >30° i nogi >40°, zaliczenie do 45°). Siła x3.
+**Gotowe modele w `models/chinup/`: 1, 5, 10, 15, 20 kg** (zob. tamtejszy README). Nie trenować ich od nowa;
+kontynuacja: `scripts/continue_from.sh`.
+- Start z `--demo demos/chinup_upright_x3_1kg.npy` (ruch z `feasibility.py` dla celu 2,37; bez przykładu RL w pionie utyka).
+- `--ladder 5,10,...`: ciężar rośnie po opanowaniu (>=90% zaliczeń). Przebieg: 1 kg 800 tys. kroków, potem 5-20 kg
+  w sumie ok. 300 tys.; 30 kg nieopanowane po ok. 300 tys. (nie sprawdzono, czy jest wykonalne przy x3).
+- Ruch trwa ok. 0,6 s przy 5-20 kg: nierealnie szybko. Do zrobienia później: dostosować siłę mięśni i ewentualnie
+  ograniczyć tempo.
+- `--free-style` (zamach dozwolony) daje ciało prawie poziomo; właściciel tego nie chce.
+- Film (`video.py`): po zaliczeniu mięśnie puszczają w 0,5 s i nagranie trwa jeszcze 2 s.
 
 ## Znalezione błędy i pułapki (nie odkrywać ponownie)
 MSK-Bench (commit 38bc257, pobierany do `external/`):
@@ -38,13 +41,14 @@ MSK-Bench (commit 38bc257, pobierany do `external/`):
 7. `scripts/chinup.py`, `scripts/strength_test.py` liczą na oryginalnym modelu (błędy 2 i 3): ich wyniki są nieaktualne.
 
 ## RunPod
-- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 8,75 $.
+- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 7,84 $.
 - Sterowanie: `scripts/pod/pod.py` (create/exec/put/get/status/kill). Pod sam się usuwa po zadanym czasie;
   dysk znika razem z nim, więc wyniki pobrać wcześniej. Zawsze na końcu `kill` i `status`.
 - SSH i rest.runpod.io nie działają z sesji w chmurze; działa GraphQL i proxy HTTPS poda.
 - `runpodctl` w podzie ma "Unauthorized"; samousunięcie robi `curl` GraphQL (`selfkill.sh`).
 - Nigdy `pkill -f` z wzorcem pasującym do komendy startowej kontenera lub samego `exec`.
-- Host RTX 4090 community z zepsutą CUDA (`cuInit 999`) trafił się 3 razy: od razu sprawdzić cuInit, w razie czego inna karta.
+- Host RTX 4090 community z zepsutą CUDA (`cuInit 999`) trafił się kilka razy: od razu sprawdzić cuInit, w razie czego inna karta.
+- Hosty RTX 4000 Ada community dwa razy nie wystartowały wcale; SECURE (np. RTX PRO 4500, 0,72 $/h) były pewne.
 - Instalacja: `scripts/pod_setup.sh` (ok. 2-20 min). `git clone` całego MSK-Bench bywa bardzo wolny (stąd fetch --depth 1).
 
 ## Komendy
