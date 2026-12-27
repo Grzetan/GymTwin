@@ -51,6 +51,7 @@ with imageio.get_writer(target, fps=50, quality=8) as writer:
         if done:
             break
     reached = info["is_success"]
+    print(f"łokcie maks. {env.elbow_worst * 100:.0f} cm za linią bark-nadgarstek")
     seconds = (step + 1) / 50
     last = action if action is not None else np.full(env.action_space.shape, -1.0)
     for i in range(100):  # 2 s: w pół sekundy puszcza napięcie mięśni i opada

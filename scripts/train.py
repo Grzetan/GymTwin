@@ -85,7 +85,7 @@ class Progress(BaseCallback):
         self.eval_env = ChinUpEnv(knee_kg=self.args.knee_kg, strength=self.args.strength, upright=not self.args.free_style)
         csv = self.out / "progress.csv"
         if not csv.exists():
-            csv.write_text("kroki,kroki_na_s,zaliczone_proc,broda_srednia,broda_test,zaliczone_test,tulow_max_st,nogi_max_st,ciezar_kg\n")
+            csv.write_text("kroki,kroki_na_s,zaliczone_proc,broda_srednia,broda_test,zaliczone_test,tulow_max_st,nogi_max_st,ciezar_kg,lokcie_cm\n")
         elif (self.out / "best_height.txt").exists():
             self.best = float((self.out / "best_height.txt").read_text())
 
@@ -117,7 +117,7 @@ class Progress(BaseCallback):
             self.episodes = self.episodes[-200:]
             row = (self.num_timesteps, round((self.num_timesteps - self.first) / (time.time() - self.start)),
                    round(100 * np.mean([s for s, _ in recent]), 1), round(float(np.mean([h for _, h in recent])), 3),
-                   round(height, 3), int(success), round(tilt[0]), round(tilt[1]), self.args.knee_kg)
+                   round(height, 3), int(success), round(tilt[0]), round(tilt[1]), self.args.knee_kg, round(self.eval_env.elbow_worst * 100))
             with open(self.out / "progress.csv", "a") as f:
                 f.write(",".join(map(str, row)) + "\n")
             print(f"{self.args.knee_kg:g} kg | kroki {row[0]:>10} | {row[1]} kroków/s | zaliczone {row[2]}% | broda śr. {row[3]} test {row[4]} "

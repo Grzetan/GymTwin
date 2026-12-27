@@ -11,14 +11,13 @@ przysiad później (osobne środowisko i osobny trening).
 ## Ustalenia o zadaniu
 - Bez naśladowania nagrania: model sam wymyśla technikę.
 - Start w pełnym zwisie, dłonie przyczepione do drążka (nie mogą spaść), 1 kg przy kolanach.
-- Zaliczone: broda na wysokości góry drążka, może brakować 5 cm (>= 2,27 m).
+- Zaliczone: broda 5 cm nad górą drążka (>= 2,37 m), w pionie. Chwyt: nadchwyt.
 - RunPod do ustawienia i testów pipeline'u; długi trening właściciel puszcza u siebie: RTX 4060 8 GB, 32 GB RAM, Ubuntu.
 
 ## Stan (2026-12-27)
 `gym_sim/chinup_env.py` + `scripts/train.py` (SB3 SAC, 512x512). Cel: broda 2,37 m (5 cm nad górą drążka), w pionie
 (kara za tułów >30° i nogi >40°, zaliczenie do 45°). Siła x3.
-**Gotowe modele w `models/chinup/`: 1, 5, 10, 15, 20 kg** (zob. tamtejszy README). Nie trenować ich od nowa;
-kontynuacja: `scripts/continue_from.sh`.
+Kontynuacja z zapisanych modeli: `scripts/continue_from.sh`.
 - Start z `--demo demos/chinup_upright_x3_1kg.npy` (ruch z `feasibility.py` dla celu 2,37; bez przykładu RL w pionie utyka).
 - `--ladder 5,10,...`: ciężar rośnie po opanowaniu (>=90% zaliczeń). Przebieg: 1 kg 800 tys. kroków, potem 5-20 kg
   w sumie ok. 300 tys.; 30 kg nieopanowane po ok. 300 tys. (nie sprawdzono, czy jest wykonalne przy x3).
@@ -40,16 +39,12 @@ MSK-Bench (commit 38bc257, pobierany do `external/`):
    Pliki pickle tylko własne.
 7. `scripts/chinup.py`, `scripts/strength_test.py` liczą na oryginalnym modelu (błędy 2 i 3): ich wyniki są nieaktualne.
 
-## OTWARTE: zła poza startowa (wykryte 2026-12-27, jeszcze niepoprawione)
-- Obecny chwyt to podchwyt, a ramię jest źle obrócone (`elv_angle` ok. -7°): zgięcie łokcia wypycha łokcie do TYŁU
-  (ok. 15 cm w pierwszych 0,3 s), u człowieka idą przed ciało. Modele w `models/chinup/` nauczyły się na tej pozie.
-- Poprawna poza istnieje (sprawdzone samą kinematyką, koszt ~0): dołożyć do `_solve_grip_pose` warunek, że zgięcie
-  łokcia o 0,5 rad cofa dłoń o ok. 12 cm. Wychodzi `elv_angle` ok. 90-100°, `elbow_flexion` 3°; nadchwyt:
-  `shoulder_rot` 20, `pro_sup` 22, `flexion` -11; podchwyt: `shoulder_rot` 10, `pro_sup` -45, `flexion` 45.
-  Nadchwyt = w residuum kciuk - mały palec po y z przeciwnym znakiem.
-- W ruchu nadgarstki wychodzą daleko poza zakresy (pro_sup do 137° przy 90, deviation 63° przy 25, flexion -82°
-  przy -45): miękkie limity stawów trzeba usztywnić.
-- Po poprawce potrzebny nowy `feasibility.py` (nowy przykład startowy) i trening od zera.
+## Poza startowa (poprawiona 2026-12-27)
+- Teraz **nadchwyt** (decyzja właściciela), łokcie zginają się przed ciało, limity stawów rąk usztywnione (przekroczenia <= 3°).
+  Ręce podczas układania zwisu trzymają sprężyny: bezwładne ramię samo obraca się w złą stronę.
+- Zasada w nagrodzie: łokieć cofnięty >5 cm za linię bark-nadgarstek to kara, >8 cm w próbie = brak zaliczenia.
+- Modele w `models/chinup/` i film stamtąd są ze starej, błędnej pozy (podchwyt): nie działają z obecnym środowiskiem.
+  Nowe: `models/chinup_nadchwyt/`.
 
 ## RunPod
 - Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 7,84 $.

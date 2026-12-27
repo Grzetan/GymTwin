@@ -18,6 +18,7 @@ BAR_TOP = BAR[2] + 0.02  # promień drążka 2 cm
 TARGET = BAR_TOP + 0.05  # broda musi być 5 cm nad górą drążka
 TRUNK_FREE, LEGS_FREE = 30.0, 40.0  # odchylenie od pionu bez kary [stopnie]
 UPRIGHT_LIMIT = 45.0  # przy większym odchyleniu broda nad drążkiem się nie liczy
+ELBOW_FREE, ELBOW_LIMIT = 0.05, 0.08  # o tyle metrów łokieć może cofnąć się za linię bark-nadgarstek: bez kary / zaliczone
 STRENGTH = 3.0  # domyślny mnożnik siły: przy 1.0 model nie podciągnie nawet własnego ciała
 GRIP = 0.22  # połowa rozstawu nadgarstków [m]
 CHIN = "chin"
@@ -84,6 +85,11 @@ def build_model(knee_kg=1.0, strength=STRENGTH):
     spec.body("head").add_site(name=CHIN, pos=_chin_offset(), size=[0.012, 0, 0], rgba=[1, 0.1, 0.1, 1])
     model = spec.compile()
     _mirror_left_joints(model)
+    for right, left in ARM:  # domyślne limity są miękkie: nadgarstki wykręcały się daleko poza zakres
+        for name in (right, left):
+            joint = model.joint(name).id
+            model.jnt_solref[joint] = 0.005, 1
+            model.jnt_solimp[joint][:3] = 0.99, 0.999, 0.01
     if strength != 1.0:  # mnożnik maksymalnej siły izometrycznej wszystkich mięśni
         for i in range(model.nu):
             model.actuator_gainprm[i, 2] *= strength
@@ -100,10 +106,12 @@ def _apply_couplings(model, data):
 
 
 def _solve_grip_pose(model, data):
-    """Ręce wyprostowane nad głową, podchwyt, środek ciężkości pod drążkiem."""
+    """Ręce wyprostowane nad głową, nadchwyt, łokcie zginają się przed ciało, środek ciężkości pod drążkiem."""
     ids = [(model.joint(r).id, model.joint(l).id) for r, l in ARM]
     lo = np.array([model.jnt_range[r][0] for r, _ in ids])
     hi = np.array([model.jnt_range[r][1] for r, _ in ids])
+
+    elbow = [r for r, _ in ARM].index("elbow_flexion")
 
     def place(v):
         data.qpos[:] = model.qpos0
@@ -122,17 +130,25 @@ def _solve_grip_pose(model, data):
         res = []
         for side, sign in (("", -1), ("_l", 1)):
             res += list(10 * (data.body("lunate" + side).xpos - (BAR + [0, sign * GRIP, -0.06])))
-            res.append(3 * (sign * (data.body("distal_thumb" + side).xpos[1] - data.body("distph5" + side).xpos[1]) - 0.08))
-        res.append(3 * (v[6] - 0.05))  # łokcie proste
+            # kciuk do środka (nadchwyt)
+            res.append(8 * (sign * (data.body("distal_thumb" + side).xpos[1] - data.body("distph5" + side).xpos[1]) + 0.08))
+        res.append(3 * (v[3 + elbow] - 0.05))  # łokcie proste
         res.append(10 * (data.subtree_com[model.body("Full Body").id][0] - BAR[0]))
         res.append(0.3 * v[2])
-        res += list(0.05 * v[3:])
+        res += list(0.03 * v[3:])
+        # przy zgięciu łokcia dłoń ma iść do tyłu względem barku, czyli łokieć przed ciało, jak u człowieka
+        hand = data.body("lunate").xpos.copy()
+        bent = v.copy()
+        bent[3 + elbow] += 0.5
+        place(bent)
+        res.append(5 * (data.body("lunate").xpos[0] - hand[0] + 0.12))
+        place(v)
         return np.array(res)
 
     lb, ub = np.r_[-0.5, 0.2, -0.6, lo], np.r_[1.0, 2.0, 0.6, hi]
     rng = np.random.default_rng(0)
     best = None
-    for _ in range(12):
+    for _ in range(30):
         sol = least_squares(residual, np.r_[0.3, 1.0, 0, rng.uniform(lo, hi)], bounds=(lb, ub), max_nfev=150)
         if best is None or sol.cost < best.cost:
             best = sol
@@ -162,10 +178,15 @@ def hang_state(model):
     _attach_hands(model, data)
     data.qvel[:] = 0
     data.ctrl[:] = 0
+    arm = [model.joint(name).id for pair in ARM for name in pair]
+    stiffness, spring = model.jnt_stiffness.copy(), model.qpos_spring.copy()
+    model.jnt_stiffness[arm] = 500  # na czas układania sprężyny trzymają ręce w pozie chwytu
+    model.qpos_spring[model.jnt_qposadr[arm]] = data.qpos[model.jnt_qposadr[arm]]
     for step in range(2000):
         mujoco.mj_step(model, data)
         if step % 50 == 49 and step < 1800:
             data.qvel[:] = 0
+    model.jnt_stiffness[:], model.qpos_spring[:] = stiffness, spring
     return data.qpos.copy()
 
 
@@ -218,7 +239,18 @@ class ChinUpEnv(gym.Env):
         return tuple(float(np.degrees(np.arccos(np.clip(v[2] / np.linalg.norm(v), -1, 1))))
                      for v in (d.body("head").xpos - pelvis, pelvis - feet))
 
+    def elbow_back(self):
+        """O ile metrów bardziej cofnięty łokieć jest za linią bark-nadgarstek (u człowieka idzie przed ciało)."""
+        worst = 0.0
+        for side in ("", "_l"):
+            shoulder, elbow, wrist = (self.data.body(name + side).xpos for name in ("humerus", "ulna", "lunate"))
+            line = (wrist - shoulder) / np.linalg.norm(wrist - shoulder)
+            off = (elbow - shoulder) - ((elbow - shoulder) @ line) * line
+            worst = max(worst, -float(off[0]))
+        return worst
+
     def _reset_data(self, noise):
+        self.elbow_worst = 0.0
         mujoco.mj_resetData(self.model, self.data)
         self.data.qpos[:] = self.hang_qpos
         if noise:
@@ -240,16 +272,19 @@ class ChinUpEnv(gym.Env):
         mujoco.mj_step(self.model, self.data, self.frame_skip)
         chin_z = float(self.chin()[2])
         trunk, legs = self.tilt()
-        success = chin_z > TARGET and (not self.upright or max(trunk, legs) <= UPRIGHT_LIMIT)
+        elbow = self.elbow_back()
+        self.elbow_worst = max(self.elbow_worst, elbow)
+        success = chin_z > TARGET and self.elbow_worst <= ELBOW_LIMIT and (not self.upright or max(trunk, legs) <= UPRIGHT_LIMIT)
         reward = -float(np.clip((TARGET - chin_z) / (TARGET - self.hang_chin_z), 0, 1))
         if self.upright:  # 1 punkt kary za każde 30 stopni ponad swobodny zakres
             reward -= (max(trunk - TRUNK_FREE, 0) + max(legs - LEGS_FREE, 0)) / 30
+        reward -= max(elbow - ELBOW_FREE, 0) / 0.1  # 1 punkt za każde 10 cm ponad swobodny zakres
         unstable = not np.isfinite(self.data.qpos).all() or any(w.number for w in self.data.warning)
         if success:
             reward += self.success_bonus
         elif unstable:
             reward = -250.0  # tyle co cała zmarnowana próba, żeby nie opłacało się psuć fizyki
-        return self._obs(), reward, bool(success or unstable), False, {"is_success": bool(success), "chin_z": chin_z, "trunk": trunk, "legs": legs}
+        return self._obs(), reward, bool(success or unstable), False, {"is_success": bool(success), "chin_z": chin_z, "trunk": trunk, "legs": legs, "elbow": elbow}
 
     def render(self):
         if self._renderer is None:

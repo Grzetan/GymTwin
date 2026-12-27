@@ -9,6 +9,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gym_sim.chinup_env import BAR, BAR_TOP, ChinUpEnv
 
 env = ChinUpEnv(strength=1.0)
+m, d = env.model, env.data
+env.reset(seed=0)
+env._reset_data(0.0)
+# nadchwyt: kciuki do środka; zgięcie łokcia cofa dłoń (łokieć idzie przed ciało)
+assert d.body("distal_thumb").xpos[1] - d.body("distph5").xpos[1] > 0.03, "to nie jest nadchwyt"
+before = d.body("lunate").xpos[0]
+d.qpos[m.joint("elbow_flexion").qposadr[0]] += 0.5
+mujoco.mj_kinematics(m, d)
+assert d.body("lunate").xpos[0] - before < -0.05, "łokcie zginają się w złą stronę"
 env.reset(seed=0)
 start = float(env.chin()[2])
 print(f"broda na starcie: {start:.2f} m, góra drążka: {BAR_TOP:.2f} m")

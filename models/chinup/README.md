@@ -1,3 +1,5 @@
+**Nieaktualne:** modele ze starej pozy startowej (podchwyt, łokcie do tyłu). Obecne: `../chinup_nadchwyt/`.
+
 # Wytrenowane modele chin-upa (2026-12-27)
 
 `GymSimChinUp-v0`, siła x3, cel 2,37 m, w pionie. Wytrenowane: 1, 5, 10, 15, 20 kg przy kolanach (każdy zalicza próbę testową).

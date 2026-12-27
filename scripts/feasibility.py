@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gym_sim.chinup_env import TARGET, UPRIGHT_LIMIT, ChinUpEnv
+from gym_sim.chinup_env import ELBOW_LIMIT, TARGET, UPRIGHT_LIMIT, ChinUpEnv
 
 STEPS, KEYS = 125, 6  # 2,5 s ruchu, 6 punktów w czasie
 env = None
@@ -32,13 +32,14 @@ def rollout(params):
     best, total = -1e9, 0.0
     for action in plan(params):
         _, _, done, _, info = env.step(action)
-        upright = max(info["trunk"], info["legs"]) <= UPRIGHT_LIMIT  # wysokość liczy się tylko w pionie
-        height = info["chin_z"] if upright else env.hang_chin_z
+        # wysokość liczy się tylko w pionie i z łokciami przed ciałem
+        ok = max(info["trunk"], info["legs"]) <= UPRIGHT_LIMIT and env.elbow_worst <= ELBOW_LIMIT
+        height = info["chin_z"] if ok else env.hang_chin_z
         best = max(best, height)
         total += min(height, TARGET)
         if done:
             break
-    return (best if info["chin_z"] == info["chin_z"] else 0.0) + 0.2 * total / STEPS, best
+    return (best if info["chin_z"] == info["chin_z"] else 0.0) + 0.2 * total / STEPS - max(env.elbow_worst - ELBOW_LIMIT, 0), best
 
 
 if __name__ == "__main__":
