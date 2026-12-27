@@ -18,10 +18,11 @@ parser.add_argument("run")
 parser.add_argument("--name", default="best")
 parser.add_argument("--strength", type=float, default=3.0)
 parser.add_argument("--knee-kg", type=float, default=1.0)
+parser.add_argument("--free-style", action="store_true")
 parser.add_argument("--plan", help="zamiast sieci odtwórz ruch znaleziony przez feasibility.py (plik .npy)")
 args = parser.parse_args()
 run = Path(args.run)
-env = ChinUpEnv(knee_kg=args.knee_kg, strength=args.strength, render_mode="rgb_array")
+env = ChinUpEnv(knee_kg=args.knee_kg, strength=args.strength, render_mode="rgb_array", upright=not args.free_style)
 env.reset(seed=0)
 env._reset_data(noise=0.0)
 if args.plan:
@@ -35,6 +36,7 @@ else:
     policy = lambda obs: model.predict(norm.normalize_obs(obs), deterministic=True)[0]
     target = run / f"{args.name}.mp4"
 obs, highest = env._obs(), env.hang_chin_z
+worst = [0.0, 0.0]
 with imageio.get_writer(target, fps=50, quality=8) as writer:
     for _ in range(25):
         writer.append_data(env.render())
@@ -44,9 +46,10 @@ with imageio.get_writer(target, fps=50, quality=8) as writer:
             break
         obs, _, done, _, info = env.step(action)
         highest = max(highest, info["chin_z"])
+        worst = [max(worst[0], info["trunk"]), max(worst[1], info["legs"])]
         writer.append_data(env.render())
         if done:
             break
     for _ in range(50):
         writer.append_data(env.render())
-print(f"{target}: broda max {highest:.3f} m, {'ZALICZONE' if info['is_success'] else 'niezaliczone'}, {(step + 1) / 50:.1f} s")
+print(f"{target}: broda max {highest:.3f} m, {'ZALICZONE' if info['is_success'] else 'niezaliczone'}, {(step + 1) / 50:.1f} s, max odchylenie tułów {worst[0]:.0f}°, nogi {worst[1]:.0f}°")

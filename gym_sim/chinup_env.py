@@ -17,6 +17,8 @@ BAR = np.array([0.35, 0.0, 2.3])
 BAR_TOP = BAR[2] + 0.02  # promień drążka 2 cm
 TOLERANCE = 0.05  # brodzie może zabraknąć tylu metrów do góry drążka
 TARGET = BAR_TOP - TOLERANCE
+TRUNK_FREE, LEGS_FREE = 30.0, 40.0  # odchylenie od pionu bez kary [stopnie]
+UPRIGHT_LIMIT = 45.0  # przy większym odchyleniu broda nad drążkiem się nie liczy
 STRENGTH = 3.0  # domyślny mnożnik siły: przy 1.0 model nie podciągnie nawet własnego ciała
 GRIP = 0.22  # połowa rozstawu nadgarstków [m]
 CHIN = "chin"
@@ -193,11 +195,12 @@ class ChinUpEnv(gym.Env):
     frame_skip = 10
     success_bonus = 10.0
 
-    def __init__(self, knee_kg=1.0, strength=STRENGTH, render_mode=None):
+    def __init__(self, knee_kg=1.0, strength=STRENGTH, render_mode=None, upright=True):
         self.model = build_model(knee_kg, strength)
         self.hang_qpos = hang_state(self.model)  # przy okazji ustawia zaczepy w self.model
         self.data = mujoco.MjData(self.model)
         self.render_mode = render_mode
+        self.upright = upright  # False: dowolna technika, także zamach
         self._renderer = None
         self.group = muscle_groups(self.model)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (self.group.max() + 1,), np.float32)
@@ -207,6 +210,14 @@ class ChinUpEnv(gym.Env):
 
     def chin(self):
         return self.data.site(CHIN).xpos
+
+    def tilt(self):
+        """Odchylenie od pionu [stopnie]: tułów (miednica->głowa) i nogi (pięty->miednica)."""
+        d = self.data
+        pelvis = d.body("pelvis").xpos
+        feet = (d.body("calcn_r").xpos + d.body("calcn_l").xpos) / 2
+        return tuple(float(np.degrees(np.arccos(np.clip(v[2] / np.linalg.norm(v), -1, 1))))
+                     for v in (d.body("head").xpos - pelvis, pelvis - feet))
 
     def _reset_data(self, noise):
         mujoco.mj_resetData(self.model, self.data)
@@ -229,14 +240,17 @@ class ChinUpEnv(gym.Env):
         self.data.ctrl[:] = (np.clip(action, -1, 1)[self.group] + 1) / 2
         mujoco.mj_step(self.model, self.data, self.frame_skip)
         chin_z = float(self.chin()[2])
-        success = chin_z > TARGET
+        trunk, legs = self.tilt()
+        success = chin_z > TARGET and (not self.upright or max(trunk, legs) <= UPRIGHT_LIMIT)
         reward = -float(np.clip((TARGET - chin_z) / (TARGET - self.hang_chin_z), 0, 1))
+        if self.upright:  # 1 punkt kary za każde 30 stopni ponad swobodny zakres
+            reward -= (max(trunk - TRUNK_FREE, 0) + max(legs - LEGS_FREE, 0)) / 30
         unstable = not np.isfinite(self.data.qpos).all() or any(w.number for w in self.data.warning)
         if success:
             reward += self.success_bonus
         elif unstable:
             reward = -250.0  # tyle co cała zmarnowana próba, żeby nie opłacało się psuć fizyki
-        return self._obs(), reward, bool(success or unstable), False, {"is_success": bool(success), "chin_z": chin_z}
+        return self._obs(), reward, bool(success or unstable), False, {"is_success": bool(success), "chin_z": chin_z, "trunk": trunk, "legs": legs}
 
     def render(self):
         if self._renderer is None:
