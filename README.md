@@ -70,8 +70,10 @@ Minus oznacza, że model nie utrzyma własnej masy. Wyniki są wrażliwe na poz�
 - poprawka modelu: w MSK-Bench osie stawów lewej ręki nie są lustrem prawej (poza łokciem), co wykręcało rękę; odwracamy je w `build_model`. Checkpointy i test siły sprzed tej poprawki dotyczą zepsutej ręki,
 - start: pełny zwis, podchwyt, dłonie na sztywno przyczepione do drążka (siła chwytu nie gra roli),
 - 1 kg przy kolanach (po 0,5 kg), ciało 104 kg z ciężarkami,
-- zaliczone: broda nad górną krawędzią drążka; technika dowolna,
-- nagroda: od -1 (zwis) do 0 (przy drążku) co krok, +10 za zaliczenie; limit 10 s.
+- zaliczone: broda na wysokości góry drążka z tolerancją 5 cm (≥ 2,27 m); technika dowolna,
+- siła mięśni ×3 względem modelu z benchmarku (przy ×1 nie podciągnie własnego ciała),
+- nagroda: od -1 (zwis) do 0 (przy drążku) co krok, +10 za zaliczenie; limit 5 s,
+- model: wyjście to grupy mięśni (lewa i prawa strona razem), wejście to stawy, prędkości, aktywacja grup i położenie brody.
 
 ![start](docs/chinup_start.png)
 

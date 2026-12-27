@@ -9,6 +9,6 @@ apt-get install -y -qq libegl1 libgl1 libglvnd0 >/dev/null   # renderowanie bez 
 command -v uv >/dev/null || pip install -q uv
 rm -rf .venv
 bash scripts/setup.sh
-VIRTUAL_ENV="$PWD/.venv" uv pip install torch==2.8.0 -e external/MSK-Bench/rl_paradigms/msgym
+bash scripts/setup_train.sh
 .venv/bin/python -c 'import torch; assert torch.cuda.is_available(); x=torch.randn(512,512,device="cuda"); print(torch.cuda.get_device_name(0), float((x@x).sum())!=0)'
 echo POD_SETUP_OK

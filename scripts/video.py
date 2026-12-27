@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Nagrywa próbę wytrenowanego modelu: MUJOCO_GL=egl python scripts/video.py runs/chinup [--name best]"""
+import argparse, sys
+from pathlib import Path
+
+import imageio.v2 as imageio
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from stable_baselines3 import SAC
+from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+
+from gym_sim.chinup_env import ChinUpEnv
+from feasibility import plan
+
+parser = argparse.ArgumentParser()
+parser.add_argument("run")
+parser.add_argument("--name", default="best")
+parser.add_argument("--strength", type=float, default=3.0)
+parser.add_argument("--knee-kg", type=float, default=1.0)
+parser.add_argument("--plan", help="zamiast sieci odtwórz ruch znaleziony przez feasibility.py (plik .npy)")
+args = parser.parse_args()
+run = Path(args.run)
+env = ChinUpEnv(knee_kg=args.knee_kg, strength=args.strength, render_mode="rgb_array")
+env.reset(seed=0)
+env._reset_data(noise=0.0)
+if args.plan:
+    actions = iter(plan(np.load(args.plan)))
+    policy = lambda obs: next(actions, None)
+    target = run / "plan.mp4"
+else:
+    # pliki .pkl to pickle: wczytuj tylko własne treningi
+    norm = VecNormalize.load(str(run / f"{args.name}_norm.pkl"), DummyVecEnv([lambda: ChinUpEnv(knee_kg=args.knee_kg, strength=args.strength)]))
+    model = SAC.load(run / f"{args.name}.zip", device="cpu")
+    policy = lambda obs: model.predict(norm.normalize_obs(obs), deterministic=True)[0]
+    target = run / f"{args.name}.mp4"
+obs, highest = env._obs(), env.hang_chin_z
+with imageio.get_writer(target, fps=50, quality=8) as writer:
+    for _ in range(25):
+        writer.append_data(env.render())
+    for step in range(250):
+        action = policy(obs)
+        if action is None:
+            break
+        obs, _, done, _, info = env.step(action)
+        highest = max(highest, info["chin_z"])
+        writer.append_data(env.render())
+        if done:
+            break
+    for _ in range(50):
+        writer.append_data(env.render())
+print(f"{target}: broda max {highest:.3f} m, {'ZALICZONE' if info['is_success'] else 'niezaliczone'}, {(step + 1) / 50:.1f} s")

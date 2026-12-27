@@ -3,6 +3,7 @@
 Model ciała pochodzi z MSK-Bench (416 mięśni), ale zadanie (start, zaczepy dłoni, nagroda) jest nasze,
 bo oryginalne MSKBenchChinUp-v0 startuje nad drążkiem i używa nieistniejących nazw stawów.
 """
+import json
 from pathlib import Path
 
 import gymnasium as gym
@@ -14,6 +15,9 @@ from scipy.optimize import least_squares
 XML = Path(msk_bench.__file__).parent / "simhive" / "msk_sim" / "body" / "chin_up.xml"
 BAR = np.array([0.35, 0.0, 2.3])
 BAR_TOP = BAR[2] + 0.02  # promień drążka 2 cm
+TOLERANCE = 0.05  # brodzie może zabraknąć tylu metrów do góry drążka
+TARGET = BAR_TOP - TOLERANCE
+STRENGTH = 3.0  # domyślny mnożnik siły: przy 1.0 model nie podciągnie nawet własnego ciała
 GRIP = 0.22  # połowa rozstawu nadgarstków [m]
 CHIN = "chin"
 # (prawa, lewa) nazwy stawów ręki
@@ -62,13 +66,20 @@ def _mirror_left_joints(model):
             model.jnt_axis[left] *= -1
 
 
-def build_model(knee_kg=1.0, strength=1.0):
+def build_model(knee_kg=1.0, strength=STRENGTH):
     spec = mujoco.MjSpec.from_file(str(XML))
     for tibia in ("tibia_r", "tibia_l"):  # ciężar po połowie na każde kolano
         if knee_kg > 0:
             spec.body(tibia).add_geom(name=f"weight_{tibia}", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.045, 0, 0],
                                       pos=[0.06, -0.03, 0], mass=knee_kg / 2, contype=0, conaffinity=0,
                                       rgba=[0.1, 0.3, 0.9, 1])
+    for equality in spec.equalities:  # oryginalne weld blokują obrót dłoni wokół drążka
+        if equality.type == mujoco.mjtEq.mjEQ_WELD:
+            equality.active = False
+    for hand in ("lunate", "lunate_l"):
+        for point in (0, 1):
+            spec.add_equality(name=f"grip_{hand}_{point}", type=mujoco.mjtEq.mjEQ_CONNECT, objtype=mujoco.mjtObj.mjOBJ_BODY,
+                              name1=hand, name2="HighBar", active=False)
     spec.body("head").add_site(name=CHIN, pos=_chin_offset(), size=[0.012, 0, 0], rgba=[1, 0.1, 0.1, 1])
     model = spec.compile()
     _mirror_left_joints(model)
@@ -128,19 +139,19 @@ def _solve_grip_pose(model, data):
 
 
 def _attach_hands(model, data):
-    """Ustawia zaczepy weld dokładnie tak, jak dłonie leżą w pozie zwisu (nic nie szarpie na starcie)."""
-    for i in range(model.neq):
-        if model.eq_type[i] != mujoco.mjtEq.mjEQ_WELD:
-            continue
-        hand, bar = model.eq_obj1id[i], model.eq_obj2id[i]
-        rel_pos = data.xmat[hand].reshape(3, 3).T @ (data.xpos[bar] - data.xpos[hand])
-        inverse, rel_quat = np.zeros(4), np.zeros(4)
-        mujoco.mju_negQuat(inverse, data.xquat[hand])
-        mujoco.mju_mulQuat(rel_quat, inverse, data.xquat[bar])
-        model.eq_data[i][:10] = np.r_[0, 0, 0, rel_pos, rel_quat]
-        # sztywne: domyślne miękkie weld rozciąga się pod ciężarem ciała o ok. 20 cm
-        model.eq_solref[i] = 0.004, 1
-        model.eq_solimp[i][:3] = 0.99, 0.999, 0.001
+    """Przyczepia dłonie do drążka w pozie zwisu. Każda dłoń ma dwa punkty na osi drążka, więc nie może się
+    zsunąć ani odkręcić, ale może się obracać wokół drążka jak przy prawdziwym chwycie."""
+    bar = model.body("HighBar").id
+    for hand, sign in (("lunate", -1), ("lunate_l", 1)):
+        body = model.body(hand).id
+        for point, offset in ((0, -0.04), (1, 0.04)):
+            i = model.equality(f"grip_{hand}_{point}").id
+            world = BAR + [0, sign * GRIP + offset, 0]
+            model.eq_data[i][:6] = np.r_[data.xmat[body].reshape(3, 3).T @ (world - data.xpos[body]), world - data.xpos[bar]]
+            model.eq_solref[i] = 0.004, 1  # sztywno: domyślne więzy rozciągają się pod ciężarem ciała
+            model.eq_solimp[i][:3] = 0.99, 0.999, 0.001
+            data.eq_active[i] = 1
+            model.eq_active0[i] = 1
 
 
 def hang_state(model):
@@ -157,8 +168,22 @@ def hang_state(model):
     return data.qpos.copy()
 
 
+def muscle_groups(model):
+    """Dla każdego mięśnia numer sterującego nim wyjścia: grupy DynSyn z MSK-Bench, lewa strona = prawa."""
+    config = Path(msk_bench.__file__).parents[1] / "rl_paradigms/msgym/configs/msk_bench_chin_up.json"
+    group = np.zeros(model.nu, int)
+    for number, members in enumerate(json.loads(config.read_text())["agent_kwargs"]["policy_kwargs"]["dynsyn"]):
+        group[members] = number
+    actuator = mujoco.mjtObj.mjOBJ_ACTUATOR
+    for right in range(model.nu):
+        left = left_name(model, actuator, mujoco.mj_id2name(model, actuator, right))
+        if left:
+            group[model.actuator(left).id] = group[right]
+    return np.unique(group, return_inverse=True)[1]
+
+
 class ChinUpEnv(gym.Env):
-    """Akcja: 416 pobudzeń mięśni w [-1, 1] (mapowane na 0..1), 50 decyzji na sekundę.
+    """Akcja w [-1, 1]: po jednym pobudzeniu (0..1) na grupę mięśni, symetrycznie; 50 decyzji na sekundę.
 
     Nagroda: co krok -1 (broda na wysokości zwisu) ... 0 (broda przy drążku), +10 za zaliczenie i koniec próby.
     Bez kar za technikę. Ponieważ nagroda za krok nigdy nie jest dodatnia, opłaca się zaliczyć jak najszybciej.
@@ -168,13 +193,14 @@ class ChinUpEnv(gym.Env):
     frame_skip = 10
     success_bonus = 10.0
 
-    def __init__(self, knee_kg=1.0, strength=1.0, render_mode=None):
+    def __init__(self, knee_kg=1.0, strength=STRENGTH, render_mode=None):
         self.model = build_model(knee_kg, strength)
         self.hang_qpos = hang_state(self.model)  # przy okazji ustawia zaczepy w self.model
         self.data = mujoco.MjData(self.model)
         self.render_mode = render_mode
         self._renderer = None
-        self.action_space = gym.spaces.Box(-1.0, 1.0, (self.model.nu,), np.float32)
+        self.group = muscle_groups(self.model)
+        self.action_space = gym.spaces.Box(-1.0, 1.0, (self.group.max() + 1,), np.float32)
         self._reset_data(noise=0.0)
         self.hang_chin_z = float(self.chin()[2])
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, self._obs().shape, np.float32)
@@ -191,11 +217,8 @@ class ChinUpEnv(gym.Env):
 
     def _obs(self):
         d, dt = self.data, self.model.opt.timestep * self.frame_skip
-        chin_to_bar = BAR - self.chin()
-        return np.concatenate([
-            d.qpos[2:], d.qvel * dt, d.actuator_length, np.clip(d.actuator_velocity, -10, 10),
-            d.actuator_force / 1000, d.act, chin_to_bar, [d.qpos[0] - BAR[0]],
-        ]).astype(np.float32)
+        activation = np.bincount(self.group, d.act) / np.bincount(self.group)
+        return np.concatenate([d.qpos[2:], d.qvel * dt, activation, BAR - self.chin(), [d.qpos[0] - BAR[0]]]).astype(np.float32)
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
@@ -203,16 +226,16 @@ class ChinUpEnv(gym.Env):
         return self._obs(), {}
 
     def step(self, action):
-        self.data.ctrl[:] = (np.clip(action, -1, 1) + 1) / 2
+        self.data.ctrl[:] = (np.clip(action, -1, 1)[self.group] + 1) / 2
         mujoco.mj_step(self.model, self.data, self.frame_skip)
         chin_z = float(self.chin()[2])
-        success = chin_z > BAR_TOP
-        reward = -float(np.clip((BAR_TOP - chin_z) / (BAR_TOP - self.hang_chin_z), 0, 1))
+        success = chin_z > TARGET
+        reward = -float(np.clip((TARGET - chin_z) / (TARGET - self.hang_chin_z), 0, 1))
         unstable = not np.isfinite(self.data.qpos).all() or any(w.number for w in self.data.warning)
         if success:
             reward += self.success_bonus
         elif unstable:
-            reward = -500.0  # tyle co cała zmarnowana próba, żeby nie opłacało się psuć fizyki
+            reward = -250.0  # tyle co cała zmarnowana próba, żeby nie opłacało się psuć fizyki
         return self._obs(), reward, bool(success or unstable), False, {"is_success": bool(success), "chin_z": chin_z}
 
     def render(self):
@@ -232,4 +255,4 @@ class ChinUpEnv(gym.Env):
             self._renderer = None
 
 
-gym.register("GymSimChinUp-v0", entry_point="gym_sim.chinup_env:ChinUpEnv", max_episode_steps=500)
+gym.register("GymSimChinUp-v0", entry_point="gym_sim.chinup_env:ChinUpEnv", max_episode_steps=250)

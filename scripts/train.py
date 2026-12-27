@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Trening chin-upa (SAC). Przerwanie Ctrl+C zapisuje stan; wznowienie: --resume runs/nazwa.
+
+python scripts/train.py --out runs/chinup --steps 20000000
+W katalogu wyjściowym: best.zip + best_norm.pkl (najwyższa broda w ewaluacji), last.*, progress.csv.
+"""
+import argparse, os, sys, time
+from pathlib import Path
+
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import numpy as np
+from stable_baselines3 import SAC
+from stable_baselines3.common.callbacks import BaseCallback
+from stable_baselines3.common.env_util import make_vec_env
+from stable_baselines3.common.vec_env import SubprocVecEnv, VecNormalize
+
+from gym_sim.chinup_env import TARGET, ChinUpEnv
+
+
+class Progress(BaseCallback):
+    def __init__(self, out, every, args):
+        super().__init__()
+        self.out, self.every, self.args = out, every, args
+        self.episodes, self.best = [], -np.inf
+
+    def _on_training_start(self):
+        self.next = self.num_timesteps + self.every
+        self.start, self.first = time.time(), self.num_timesteps
+        self.eval_env = ChinUpEnv(knee_kg=self.args.knee_kg, strength=self.args.strength)
+        csv = self.out / "progress.csv"
+        if not csv.exists():
+            csv.write_text("kroki,kroki_na_s,zaliczone_proc,broda_srednia,broda_test,zaliczone_test\n")
+        elif (self.out / "best_height.txt").exists():
+            self.best = float((self.out / "best_height.txt").read_text())
+
+    def evaluate(self):
+        """Jedna próba bez losowości: najwyższa broda i czy zaliczona."""
+        env = self.eval_env
+        env.reset(seed=0)
+        env._reset_data(noise=0.0)
+        obs, highest = env._obs(), env.hang_chin_z
+        for _ in range(250):
+            action, _ = self.model.predict(self.training_env.normalize_obs(obs), deterministic=True)
+            obs, _, done, _, info = env.step(action)
+            highest = max(highest, info["chin_z"])
+            if done:
+                break
+        return highest, info["is_success"]
+
+    def _on_step(self):
+        for info in self.locals["infos"]:
+            if "episode" in info:
+                self.episodes.append((info.get("is_success", False), info["chin_max"]))
+        if self.num_timesteps >= self.next:
+            self.next += self.every
+            height, success = self.evaluate()
+            recent = self.episodes[-200:] or [(False, np.nan)]
+            self.episodes = self.episodes[-200:]
+            row = (self.num_timesteps, round((self.num_timesteps - self.first) / (time.time() - self.start)),
+                   round(100 * np.mean([s for s, _ in recent]), 1), round(float(np.mean([h for _, h in recent])), 3),
+                   round(height, 3), int(success))
+            with open(self.out / "progress.csv", "a") as f:
+                f.write(",".join(map(str, row)) + "\n")
+            print(f"kroki {row[0]:>10} | {row[1]} kroków/s | zaliczone {row[2]}% | broda śr. {row[3]} test {row[4]} "
+                  f"(cel {TARGET:.2f}){' ZALICZONE' if success else ''}", flush=True)
+            save(self.model, self.out, "last")
+            # zaliczone próby są równe wysokością, więc nowsza zastępuje starszą
+            if height >= self.best or success:
+                self.best = height
+                (self.out / "best_height.txt").write_text(str(height))
+                save(self.model, self.out, "best")
+        return True
+
+
+class TrackHeight(__import__("gymnasium").Wrapper):
+    def reset(self, **kwargs):
+        self.highest = 0.0
+        return self.env.reset(**kwargs)
+
+    def step(self, action):
+        obs, reward, done, truncated, info = self.env.step(action)
+        self.highest = max(self.highest, info["chin_z"])
+        info["chin_max"] = self.highest
+        return obs, reward, done, truncated, info
+
+
+def make_env(strength, knee_kg):
+    import gymnasium as gym
+    import gym_sim.chinup_env  # noqa: F401  (rejestruje środowisko w procesie potomnym)
+    return TrackHeight(gym.make("GymSimChinUp-v0", strength=strength, knee_kg=knee_kg))
+
+
+def save(model, out, name):
+    model.save(out / f"{name}.zip")
+    model.get_vec_normalize_env().save(str(out / f"{name}_norm.pkl"))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--out", default="runs/chinup")
+    parser.add_argument("--resume", help="katalog poprzedniego treningu (kontynuacja w tym samym miejscu)")
+    parser.add_argument("--steps", type=int, default=20_000_000)
+    parser.add_argument("--envs", type=int, default=min(os.cpu_count(), 24), help="równoległe symulacje")
+    parser.add_argument("--strength", type=float, default=3.0, help="mnożnik siły mięśni")
+    parser.add_argument("--knee-kg", type=float, default=1.0, help="łączny ciężar przy kolanach [kg]")
+    parser.add_argument("--buffer", type=int, default=1_000_000)
+    parser.add_argument("--eval-every", type=int, default=100_000)
+    args = parser.parse_args()
+    out = Path(args.resume or args.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    env = make_vec_env(make_env, args.envs, seed=0, env_kwargs={"strength": args.strength, "knee_kg": args.knee_kg},
+                       vec_env_cls=SubprocVecEnv, monitor_kwargs={"info_keywords": ()})
+    updates = max(1, args.envs // 8)
+    if args.resume:
+        env = VecNormalize.load(str(out / "last_norm.pkl"), env)
+        model = SAC.load(out / "last.zip", env=env)
+        if (out / "buffer.pkl").exists():
+            model.load_replay_buffer(out / "buffer.pkl")
+        else:
+            model.learning_starts = model.num_timesteps + 20_000
+    else:
+        env = VecNormalize(env, norm_reward=False)
+        model = SAC("MlpPolicy", env, buffer_size=args.buffer, batch_size=512, gamma=0.99, learning_rate=3e-4,
+                    learning_starts=20_000, train_freq=1, gradient_steps=updates, ent_coef="auto_0.05",
+                    policy_kwargs={"net_arch": [512, 512]}, seed=0, verbose=0)
+    try:
+        model.learn(args.steps, callback=Progress(out, args.eval_every, args), reset_num_timesteps=not args.resume)
+    except KeyboardInterrupt:
+        print("przerwane, zapisuję")
+    save(model, out, "last")
+    model.save_replay_buffer(out / "buffer.pkl")
+    os._exit(0)  # po Ctrl+C procesy symulacji mogą już nie odpowiadać na zamknięcie
