@@ -40,6 +40,17 @@ MSK-Bench (commit 38bc257, pobierany do `external/`):
    Pliki pickle tylko własne.
 7. `scripts/chinup.py`, `scripts/strength_test.py` liczą na oryginalnym modelu (błędy 2 i 3): ich wyniki są nieaktualne.
 
+## OTWARTE: zła poza startowa (wykryte 2026-12-27, jeszcze niepoprawione)
+- Obecny chwyt to podchwyt, a ramię jest źle obrócone (`elv_angle` ok. -7°): zgięcie łokcia wypycha łokcie do TYŁU
+  (ok. 15 cm w pierwszych 0,3 s), u człowieka idą przed ciało. Modele w `models/chinup/` nauczyły się na tej pozie.
+- Poprawna poza istnieje (sprawdzone samą kinematyką, koszt ~0): dołożyć do `_solve_grip_pose` warunek, że zgięcie
+  łokcia o 0,5 rad cofa dłoń o ok. 12 cm. Wychodzi `elv_angle` ok. 90-100°, `elbow_flexion` 3°; nadchwyt:
+  `shoulder_rot` 20, `pro_sup` 22, `flexion` -11; podchwyt: `shoulder_rot` 10, `pro_sup` -45, `flexion` 45.
+  Nadchwyt = w residuum kciuk - mały palec po y z przeciwnym znakiem.
+- W ruchu nadgarstki wychodzą daleko poza zakresy (pro_sup do 137° przy 90, deviation 63° przy 25, flexion -82°
+  przy -45): miękkie limity stawów trzeba usztywnić.
+- Po poprawce potrzebny nowy `feasibility.py` (nowy przykład startowy) i trening od zera.
+
 ## RunPod
 - Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 7,84 $.
 - Sterowanie: `scripts/pod/pod.py` (create/exec/put/get/status/kill). Pod sam się usuwa po zadanym czasie;
