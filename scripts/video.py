@@ -50,6 +50,11 @@ with imageio.get_writer(target, fps=50, quality=8) as writer:
         writer.append_data(env.render())
         if done:
             break
-    for _ in range(50):
+    reached = info["is_success"]
+    seconds = (step + 1) / 50
+    last = action if action is not None else np.full(env.action_space.shape, -1.0)
+    for i in range(100):  # 2 s: w pół sekundy puszcza napięcie mięśni i opada
+        release = min(i / 25, 1.0)
+        env.step((1 - release) * last - release)
         writer.append_data(env.render())
-print(f"{target}: broda max {highest:.3f} m, {'ZALICZONE' if info['is_success'] else 'niezaliczone'}, {(step + 1) / 50:.1f} s, max odchylenie tułów {worst[0]:.0f}°, nogi {worst[1]:.0f}°")
+print(f"{target}: broda max {highest:.3f} m, {'ZALICZONE' if reached else 'niezaliczone'}, {seconds:.1f} s, max odchylenie tułów {worst[0]:.0f}°, nogi {worst[1]:.0f}°")

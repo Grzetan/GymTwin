@@ -62,15 +62,16 @@ class Progress(BaseCallback):
     def __init__(self, out, every, args):
         super().__init__()
         self.out, self.every, self.args = out, every, args
-        self.episodes, self.best = [], -np.inf
+        self.episodes, self.best, self.advance = [], -np.inf, False
 
     def _on_training_start(self):
         self.next = self.num_timesteps + self.every
         self.start, self.first = time.time(), self.num_timesteps
+        self.advance = False
         self.eval_env = ChinUpEnv(knee_kg=self.args.knee_kg, strength=self.args.strength, upright=not self.args.free_style)
         csv = self.out / "progress.csv"
         if not csv.exists():
-            csv.write_text("kroki,kroki_na_s,zaliczone_proc,broda_srednia,broda_test,zaliczone_test,tulow_max_st,nogi_max_st\n")
+            csv.write_text("kroki,kroki_na_s,zaliczone_proc,broda_srednia,broda_test,zaliczone_test,tulow_max_st,nogi_max_st,ciezar_kg\n")
         elif (self.out / "best_height.txt").exists():
             self.best = float((self.out / "best_height.txt").read_text())
 
@@ -102,10 +103,10 @@ class Progress(BaseCallback):
             self.episodes = self.episodes[-200:]
             row = (self.num_timesteps, round((self.num_timesteps - self.first) / (time.time() - self.start)),
                    round(100 * np.mean([s for s, _ in recent]), 1), round(float(np.mean([h for _, h in recent])), 3),
-                   round(height, 3), int(success), round(tilt[0]), round(tilt[1]))
+                   round(height, 3), int(success), round(tilt[0]), round(tilt[1]), self.args.knee_kg)
             with open(self.out / "progress.csv", "a") as f:
                 f.write(",".join(map(str, row)) + "\n")
-            print(f"kroki {row[0]:>10} | {row[1]} kroków/s | zaliczone {row[2]}% | broda śr. {row[3]} test {row[4]} "
+            print(f"{self.args.knee_kg:g} kg | kroki {row[0]:>10} | {row[1]} kroków/s | zaliczone {row[2]}% | broda śr. {row[3]} test {row[4]} "
                   f"(cel {TARGET:.2f}) tułów {row[6]}° nogi {row[7]}°{' ZALICZONE' if success else ''}", flush=True)
             save(self.model, self.out, "last")
             # zaliczone próby są równe wysokością, więc nowsza zastępuje starszą
@@ -114,6 +115,12 @@ class Progress(BaseCallback):
                 self.best = score
                 (self.out / "best_height.txt").write_text(str(score))
                 save(self.model, self.out, "best")
+            # następny ciężar: model radzi sobie i w treningu, i w próbie bez losowości
+            mastered = len(recent) >= 100 and np.mean([s for s, _ in recent]) >= self.args.advance and success
+            if mastered and any(kg > self.args.knee_kg for kg in self.args.ladder):
+                save(self.model, self.out, f"best_{self.args.knee_kg:g}kg")
+                self.advance = True
+                return False
         return True
 
 
@@ -147,7 +154,10 @@ if __name__ == "__main__":
     parser.add_argument("--steps", type=int, default=20_000_000)
     parser.add_argument("--envs", type=int, default=min(os.cpu_count(), 24), help="równoległe symulacje")
     parser.add_argument("--strength", type=float, default=3.0, help="mnożnik siły mięśni")
-    parser.add_argument("--knee-kg", type=float, default=1.0, help="łączny ciężar przy kolanach [kg]")
+    parser.add_argument("--knee-kg", type=float, help="łączny ciężar przy kolanach na start [kg] (domyślnie 1 albo z --resume)")
+    parser.add_argument("--ladder", type=lambda s: [float(x) for x in s.split(",")], default=[],
+                        help="kolejne ciężary, np. 5,10,20: przejście po opanowaniu poprzedniego")
+    parser.add_argument("--advance", type=float, default=0.9, help="udział zaliczeń potrzebny do zwiększenia ciężaru")
     parser.add_argument("--free-style", action="store_true", help="bez wymogu pionu: zamach dozwolony")
     parser.add_argument("--buffer", type=int, default=1_000_000)
     parser.add_argument("--eval-every", type=int, default=100_000)
@@ -156,8 +166,16 @@ if __name__ == "__main__":
     out = Path(args.resume or args.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    env = make_vec_env(make_env, args.envs, seed=0, env_kwargs={"strength": args.strength, "knee_kg": args.knee_kg, "upright": not args.free_style},
-                       vec_env_cls=SubprocVecEnv, monitor_kwargs={"info_keywords": ()})
+    if args.knee_kg is None:
+        saved = out / "knee_kg.txt"
+        args.knee_kg = float(saved.read_text()) if args.resume and saved.exists() else 1.0
+
+    def vec_env():
+        (out / "knee_kg.txt").write_text(str(args.knee_kg))
+        return make_vec_env(make_env, args.envs, seed=0, vec_env_cls=SubprocVecEnv, monitor_kwargs={"info_keywords": ()},
+                            env_kwargs={"strength": args.strength, "knee_kg": args.knee_kg, "upright": not args.free_style})
+
+    env = vec_env()
     updates = max(1, args.envs // 8)
     if args.resume:
         env = VecNormalize.load(str(out / "last_norm.pkl"), env)
@@ -174,8 +192,22 @@ if __name__ == "__main__":
     if args.demo and not args.resume:
         seed_with_plan(model, args.demo)
         model.learning_starts = 0
+    progress = Progress(out, args.eval_every, args)
+    end = model.num_timesteps + args.steps
     try:
-        model.learn(args.steps, callback=Progress(out, args.eval_every, args), reset_num_timesteps=not args.resume)
+        while model.num_timesteps < end:
+            model.learn(end - model.num_timesteps, callback=progress, reset_num_timesteps=False)
+            if not progress.advance:
+                break
+            args.knee_kg = min(kg for kg in args.ladder if kg > args.knee_kg)
+            print(f"=== opanowane, zwiększam ciężar do {args.knee_kg:g} kg ===", flush=True)
+            normalizer = model.get_vec_normalize_env()
+            normalizer.venv.close()
+            following = VecNormalize(vec_env(), norm_reward=False)
+            following.obs_rms = normalizer.obs_rms
+            model.set_env(following)
+            progress.episodes, progress.best = [], -np.inf
+            (out / "best_height.txt").unlink(missing_ok=True)
     except KeyboardInterrupt:
         print("przerwane, zapisuję")
     save(model, out, "last")
