@@ -36,6 +36,32 @@ def _chin_offset():
     return (point - d.xpos[head]) @ d.xmat[head].reshape(3, 3)
 
 
+def left_name(model, obj, name):
+    """Nazwa lewego odpowiednika (x -> x_l, x_r -> x_l, x_r2 -> x_l2, shoulder_rot -> shoulder_lot) albo None."""
+    candidates = [name + "_l", "shoulder_lot" if name == "shoulder_rot" else None]
+    if name.endswith("_r"):
+        candidates.append(name[:-2] + "_l")
+    if name[-3:-1] == "_r":
+        candidates.append(name[:-3] + "_l" + name[-1])
+    return next((c for c in candidates if c and mujoco.mj_name2id(model, obj, c) >= 0), None)
+
+
+def _mirror_left_joints(model):
+    """MSK-Bench: osie stawów lewej ręki nie są odbite (poza łokciem), więc ta sama wartość stawu
+    wykręca lewą rękę w poprzek ciała. Odwraca każdą lewą oś, która nie jest lustrem prawej."""
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    joint = mujoco.mjtObj.mjOBJ_JOINT
+    for right in range(model.njnt):
+        name = left_name(model, joint, mujoco.mj_id2name(model, joint, right))
+        if name is None:
+            continue
+        left = model.joint(name).id
+        mirrored = data.xaxis[right] * [-1, 1, -1]  # obrót w lustrze płaszczyzny x-z
+        if model.jnt_type[right] == mujoco.mjtJoint.mjJNT_HINGE and mirrored @ data.xaxis[left] < -0.9:
+            model.jnt_axis[left] *= -1
+
+
 def build_model(knee_kg=1.0, strength=1.0):
     spec = mujoco.MjSpec.from_file(str(XML))
     for tibia in ("tibia_r", "tibia_l"):  # ciężar po połowie na każde kolano
@@ -45,6 +71,7 @@ def build_model(knee_kg=1.0, strength=1.0):
                                       rgba=[0.1, 0.3, 0.9, 1])
     spec.body("head").add_site(name=CHIN, pos=_chin_offset(), size=[0.012, 0, 0], rgba=[1, 0.1, 0.1, 1])
     model = spec.compile()
+    _mirror_left_joints(model)
     if strength != 1.0:  # mnożnik maksymalnej siły izometrycznej wszystkich mięśni
         for i in range(model.nu):
             model.actuator_gainprm[i, 2] *= strength

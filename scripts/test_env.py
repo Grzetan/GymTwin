@@ -12,6 +12,11 @@ env.reset(seed=0)
 start = float(env.chin()[2])
 print(f"broda na starcie: {start:.2f} m, góra drążka: {BAR_TOP:.2f} m")
 assert start < BAR_TOP - 0.4
+for part in ("lunate", "humerus", "radius", "tibia"):  # zwis ma być prosty: lewa strona = lustro prawej
+    right = env.data.body(part if part in ("lunate", "humerus", "radius") else part + "_r").xpos
+    diff = np.linalg.norm(right * [1, -1, 1] - env.data.body(part + "_l").xpos)
+    print(f"asymetria {part}: {diff * 100:.1f} cm")
+    assert diff < 0.03, part
 grip = {s: env.data.body("lunate" + s).xpos.copy() for s in ("", "_l")}
 for name, value in (("luz", -1.0), ("maksimum", 1.0), ("losowo", None)):
     env.reset(seed=1)
