@@ -62,3 +62,15 @@ Statyczna równowaga, aktywacje 0..1, jedna poza na każdy kąt łokcia. Domyśl
 
 Minus oznacza, że model nie utrzyma własnej masy. Wyniki są wrażliwe na pozę i na założoną rezerwę w stawach
 (2 vs 5 Nm zmienia je o 16-30 kg), a skrajne pozycje (zwis, góra) nie są jeszcze wiarygodne.
+
+## Nasze środowisko chin-upa (`GymSimChinUp-v0`)
+
+`gym_sim/chinup_env.py`, test: `python scripts/test_env.py`. Zastępuje `MSKBenchChinUp-v0`, które startuje z brodą nad drążkiem i ma zbyt miękkie zaczepy dłoni (rozciągają się o ok. 20 cm).
+
+- start: pełny zwis, podchwyt, dłonie na sztywno przyczepione do drążka (siła chwytu nie gra roli),
+- 1 kg przy kolanach (po 0,5 kg), ciało 104 kg z ciężarkami,
+- zaliczone: broda nad górną krawędzią drążka; technika dowolna,
+- nagroda: od -1 (zwis) do 0 (przy drążku) co krok, +10 za zaliczenie; limit 10 s.
+
+![start](docs/chinup_start.png)
+
