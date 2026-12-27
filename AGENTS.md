@@ -19,12 +19,18 @@ przysiad później (osobne środowisko i osobny trening).
 (kara za tułów >30° i nogi >40°, zaliczenie do 45°). Siła x3.
 Kontynuacja z zapisanych modeli: `scripts/continue_from.sh`.
 - Start z `--demo demos/chinup_upright_x3_1kg.npy` (ruch z `feasibility.py` dla nadchwytu; bez przykładu RL w pionie utyka).
-- `--ladder 5,10,...`: ciężar rośnie po opanowaniu (>=90% zaliczeń). Przebieg: 1 kg 800 tys. kroków, potem 5-20 kg
-  w sumie ok. 300 tys.; 30 kg nieopanowane po ok. 300 tys. (nie sprawdzono, czy jest wykonalne przy x3).
+- `--ladder 5,10,...`: ciężar rośnie po opanowaniu (>=90% zaliczeń). Nadchwyt: 1, 5, 10 kg w ok. 250 tys. kroków.
+  Powyżej 10 kg nadchwytem nie trenowano. (Stary podchwyt: 20 kg opanowane, 30 kg nie po ok. 300 tys.)
 - Ruch trwa ok. 0,6 s przy 5-20 kg. Właściciel: wybuchowe ciągnięcie to nic złego (sam tak robi); oczekuje, że
   przy ciężarze bliskim maksimum ruch sam zwolni (niesprawdzone). Do zrobienia później: dostosować siłę mięśni.
 - `--free-style` (zamach dozwolony) daje ciało prawie poziomo; właściciel tego nie chce.
 - Film (`video.py`): po zaliczeniu mięśnie puszczają w 0,5 s i nagranie trwa jeszcze 2 s.
+
+## Czego brakuje (omówione, niezrobione)
+- Kalibracja siły pod wagę i maksa właściciela (jeszcze ich nie podał; też czas fazy w górę).
+- Kara za wysiłek w nagrodzie: typowa w biomechanice dla naturalniejszego ruchu; na razie jej nie ma.
+- Na filmie z 10 kg ciało odchyla się (tułów do 32°, nogi do 38°): mieści się w zasadach, można zaostrzyć.
+- Modele sprawdzane jedną próbą z tego samego startu, bez zaburzeń; jeden przebieg treningu.
 
 ## Znalezione błędy i pułapki (nie odkrywać ponownie)
 MSK-Bench (commit 38bc257, pobierany do `external/`):
