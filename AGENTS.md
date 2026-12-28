@@ -114,3 +114,13 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - Nigdy `pkill -f` z wzorcem pasującym do komendy startowej kontenera lub samego `exec`.
 - Host RTX 4090 community z zepsutą CUDA (`cuInit 999`) trafiał się: od razu sprawdzić cuInit.
 - Instalacja na podzie: `scripts/pod_setup.sh`. Folderu repo nie nazywać `gym` (zasłania bibliotekę).
+
+## Trening po nowej kalibracji (2026-12-28, `models/chinup_ms700_kal/`)
+- Plecy x1,72, zginacze x1,91, reszta x1,81; zębaty wyłączony, nogi proste. RunPod RTX 5090, ok. 1,50 $.
+- Od zera co 10 kg: 30 kg po 0,6 mln kroków, na 40 kg utknął (ponad 1 mln kroków). Wznowienie od `best_30kg` co 5 kg
+  poszło od razu: 35-75 kg po ok. 50-100 tys. kroków na próg. 80 kg: 0 zaliczeń przez ok. 0,8 mln kroków (najlepsza
+  próba 2,35 m, próg 2,36).
+- Zapisane: `best_{1,50,75}kg`, filmy `50kg.mp4`, `75kg.mp4`, `progress*.csv`. Zaburzony start: 10/10 przy 1, 50, 75 kg.
+- 50 kg w 0,54 s (maks. 1,6 m/s), 75 kg w 0,62 s.
+- **Ludzik jest wyraźnie za mocny:** 75 kg przy realnych +50 kg właściciela (ta liczba nie służy do kalibracji).
+  Przyczyna niezbadana. Nie pokazywać wyniku jako przewidywania dla właściciela.
