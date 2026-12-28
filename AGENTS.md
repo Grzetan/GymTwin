@@ -116,6 +116,14 @@ choć regulator (`hold_sim.py`) tyle trzyma, więc samo uczenie też zawodzi. Je
   od nowa. `calibrated=False` ma stary chwyt, więc `models/chinup_nadchwyt/` działa.
 - Kciuk idzie pod drążkiem trochę po skosie (ogranicza go zakres stawów).
 
+## Dlaczego ręczne ciągnięcie wykręca ludzika (2026-12-28)
+- **Poza startowa z nowym chwytem nie jest stabilna** (błąd wprowadzony razem z chwytem lub wcześniej): bez żadnych mięśni
+  w 0,5 s rotacja barku idzie z 34° do limitu 120°, uniesienie z 123° do 179°. Stary chwyt też dryfuje (inaczej).
+  W stawach barku brak oporu biernego (więzadeł). Do naprawy przed kolejnym treningiem; nienaprawione.
+- Najszerszy ma małe ramię przy ręce nad głową (z ruchem łopatki, uniesienie 150°: 0,3-2,4 cm; 90°: 2,3-4,6 cm),
+  a LAT1 jest skrócony do 0,38 L0 (prawie bez siły). DELT3 w tym zakresie unosi ramię, zamiast je ściągać.
+- Zestaw `K`: łokcie 11 cm za ciałem, tułów w przód 37°. Brzuch i grzbiet nic nie zmieniają; z rotatorami (W, R): 5 cm, 16°.
+
 ## Czego brakuje (omówione, niezrobione)
 - Podciąganie właściciela (+50 kg) NIE służy do kalibracji (ćwiczenie zbyt bliskie symulowanemu); tylko jako
   sygnał, że model, który nie podciąga się z 1 kg, jest gdzieś wyraźnie zaniżony.
