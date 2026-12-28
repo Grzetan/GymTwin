@@ -33,8 +33,8 @@ HOOK = {"srodek": (0.015, -0.178, 0.785), "klykcie": (0.017, -0.212, 0.779),
 # Siła kalibrowana osobno dla każdej grupy, z osobnego testu (calibration/README.md): (mięśnie, mnożnik).
 # Mięśnie spoza grup dostają średnią z mnożników grup (ustalenie właściciela).
 MUSCLE_GROUPS = {
-    "zginacze_lokcia": (("BIClong", "BICshort", "BRA", "BRD"), 1.97),  # strict barbell curl 40 kg x6
-    "ciagnace_ramie": (("LD", "TMAJ", "PECM2", "PECM3", "DELT3", "TRIlong"), 1.35),  # wiosłowanie hantlem 50 kg x8
+    "zginacze_lokcia": (("BIClong", "BICshort", "BRA", "BRD"), 1.91),  # curl na modlitewniku 35 kg x8
+    "plecy": (("LD", "TMAJ", "PECM2", "PECM3", "TRIlong", "DELT2", "DELT3", "INFSP", "TMIN"), 1.72),  # pullover 40 kg x6
 }
 # Wyłączone (decyzja właściciela 2026-12-28): mięsień zębaty w tym modelu przez sprzężoną łopatkę ściąga ramię w dół
 # (80-100 Nm na stronę), a u człowieka pomaga je unosić.

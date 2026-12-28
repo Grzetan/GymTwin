@@ -21,7 +21,8 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 ## Stan (2026-12-28)
 - `gym_sim/ms700.py` (model, skalowanie 183 cm / 92 kg, drążek, zwis, kalibrowane grupy), `gym_sim/chinup_env.py`
   (`GymSimChinUp-v0`; liczba wyjść i sterowanie: patrz niżej).
-- Siła: zginacze łokcia x1,97, ciągnące ramię x1,35, reszta x1,66 (`calibration/README.md`; mocno zależy od założeń).
+- Siła (nowa kalibracja 2026-12-28): zginacze łokcia x1,91, plecy i tył barku x1,72, reszta x1,82
+  (`calibration/README.md`, `calibration/calibrate.py`). Modele w `models/` trenowano na starej (x1,97 / x1,35 / x1,66).
 - **Sieci jeszcze nie trenowano** na tym modelu (poza testem 3000 kroków).
 - Stałe 100% ze zwisu (broda względem góry drążka, zwis ok. -54 cm): `K` -22 cm, `M` -18 cm.
 - `feasibility.py` na podzie (2026-12-28, start od zestawu `K`, ruchy i filmy w `demos/`):
