@@ -22,7 +22,7 @@ XML = OUT / PREFIX / "MS-Human-700.xml"
 
 BAR = np.array([0.35, 0.0, 2.3])
 BAR_TOP = BAR[2] + 0.02  # promień drążka 2 cm
-GRIP = 0.30              # połowa rozstawu dłoni [m]
+GRIP = 0.325             # połowa rozstawu dłoni [m]
 ARM = ("elv_angle", "shoulder_elv", "shoulder_rot", "elbow_flexion", "pro_sup", "deviation", "flexion")
 # punkty w pozie zerowej oryginalnego modelu (świat; dłonie: prawa), przeliczane do układów ciał
 CHIN_WORLD = np.array([0.03, 0.0, 1.522])

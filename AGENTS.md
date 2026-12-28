@@ -40,7 +40,7 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - Do zrobienia: dłuższy trening, ciężar (`--ladder`), ewentualnie kara za nogi i za wysiłek.
 
 ## Zmiana: chwyt 60 cm, lewa = prawa, talerz (2026-12-28)
-- Decyzja właściciela: szerszy chwyt (`GRIP = 0.30`, dłonie ok. 58 cm), sterowanie lewa = prawa (103 wyjścia zamiast 142),
+- Decyzja właściciela: szerszy chwyt (`GRIP = 0.325`, dłonie 63 cm), sterowanie lewa = prawa (103 wyjścia zamiast 142),
   ciężar pokazany jako jeden talerz przed kolanami (masa nadal w niewidocznych kulach po połowie na nogę).
 - Powód: przy chwycie 44 cm łokieć kończył zakres (126°) na brodzie ok. 2,16 m i resztę model robił nadgarstkami.
 - `models/chinup_ms700/` i ruchy w `demos/` są sprzed tej zmiany (142 wyjścia): **nie uruchomią się z obecnym kodem**
