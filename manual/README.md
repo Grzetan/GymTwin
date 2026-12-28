@@ -1,0 +1,37 @@
+# Ręczne sterowanie mięśniami
+
+Ta sama scena co w treningu: skalibrowane ciało, pełny zwis, nadchwyt, 1 kg przy kolanach.
+Klawisz włącza grupę mięśni na 100% (lewa i prawa strona razem). Drugie kliknięcie puszcza.
+Można trzymać kilka grup naraz.
+
+```bash
+.venv/bin/python manual/play.py
+```
+
+Układanie zwisu trwa ok. 20 s. Czerwony mięsień jest napięty, szary puszczony.
+Legenda jest w terminalu: napis na oknie MuJoCo 3.4 przy klawiszu zawiesza podgląd.
+
+| Klawisz | Mięsień |
+|---|---|
+| 1 | biceps |
+| 2 | najszerszy grzbietu |
+| 3 | obły większy |
+| 4 | ramienny |
+| 5 | ramienno-promieniowy |
+| 6 | naramienny tylny |
+| 7 | piersiowy większy |
+| 8 | trójgłowy, głowa długa |
+| 9 | naramienny przedni |
+| 0 | naramienny boczny |
+| Q W E R | stożek rotatorów |
+| T | kruczo-ramienny |
+| Y | trójgłowy, pozostałe głowy |
+| U I O P | łokieć i przedramię (obrót) |
+| A S D F G | nadgarstek |
+| H J | palce |
+| Z X C | brzuch i prostownik grzbietu |
+| V B | biodro |
+
+Enter puszcza wszystko. N wraca do zwisu. Spacja pauzuje. Esc zamyka okno.
+
+Samo `1` (biceps) w zwisie prawie nie zgina łokcia. Do ciągnięcia w górę potrzeba też pleców, głównie `2`.

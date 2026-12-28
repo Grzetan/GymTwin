@@ -91,6 +91,11 @@ Poza z ruchu starego modelu, regulator dobiera 150 sterowań 50 razy na sekundę
 To nie dowód niemożliwości: regulator jest toporny (z siłą x3 na górze też się chwieje), a test `hold_test.py`
 (statyka, nogi i kręgosłup zablokowane) mówi, że przy 2,35 m wystarcza 71% siły.
 
+## Ręczne sterowanie mięśniami (2026-12-28, `manual/play.py`)
+Ta sama scena co trening. Klawisz przełącza grupę mięśni 0/100% (lewa i prawa razem): 1 biceps, 2 najszerszy,
+reszta w `manual/README.md`. Enter puszcza wszystko, N wraca do zwisu. Układanie zwisu ok. 20 s.
+Nie wołać `viewer.set_texts` w pętli: MuJoCo 3.4 + `key_callback` zakleszcza okno przy pierwszym klawiszu.
+
 ## Czego brakuje (omówione, niezrobione)
 - Podciąganie właściciela (+50 kg) NIE służy do kalibracji (ćwiczenie zbyt bliskie symulowanemu); tylko jako
   sygnał, że model, który nie podciąga się z 1 kg, jest gdzieś wyraźnie zaniżony.
