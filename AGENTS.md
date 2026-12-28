@@ -30,7 +30,14 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   - wariant kontrolny (głowa trzymana prosto sztywnością 300, broda ma być <= 10 cm za drążkiem, 250 pokoleń):
     `chinup_ms700_1kg_glowa_prosto.npy`, broda 2,355 m (3,5 cm nad drążkiem), 17 cm za nim, tułów 22°, nogi 40°.
     Te dwie dodatkowe reguły **nie są w środowisku**; właściciel jeszcze nie zdecydował.
-- Następny krok: decyzja o regułach (broda przy drążku, głowa), potem `train.py --demo`.
+
+## Trening od zera: DZIAŁA (2026-12-28, `models/chinup_ms700/`)
+- Bez przykładu, z zasadą broda <= 15 cm za drążkiem: pierwsze zaliczenia po ok. 0,9 mln kroków, model z 1,3 mln
+  (ok. 45 min na podzie RTX 4090, 16 równoległych symulacji, ok. 500 kroków/s).
+- Próba bez zaburzeń zalicza (broda 2,36-2,37 m, 13 cm za drążkiem, ok. 2 s, 1 kg). Z zaburzonym startem **10/20**.
+  Łokcie do 8 cm za linią (granica), szyja odchylona 29° (dozwolone), nogi rozjeżdżają się w wykroku (nic za to nie karze).
+- Nagranie: `MUJOCO_GL=egl .venv/bin/python scripts/video.py models/chinup_ms700`
+- Do zrobienia: dłuższy trening, ciężar (`--ladder`), ewentualnie kara za nogi i za wysiłek.
 
 ## Pułapki i uwagi
 - Dłoń MS-700 jest sztywna (brak stawów palców): drążek siedzi w haku, trzymany więzami `connect`.
@@ -44,7 +51,7 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - Modele `.pkl`/`.zip`: wczytywać tylko własne treningi.
 
 ## RunPod
-- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo ok. 2,50 $ (2026-12-28).
+- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo ok. 1,70 $ (2026-12-28).
 - Sterowanie: `scripts/pod/pod.py` (create/exec/put/get/status/kill). Pod sam się usuwa po zadanym czasie;
   dysk znika razem z nim, więc wyniki pobrać wcześniej. Zawsze na końcu `kill` i `status`.
 - SSH i rest.runpod.io nie działają z sesji w chmurze; działa GraphQL i proxy HTTPS poda.
