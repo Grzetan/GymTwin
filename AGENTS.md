@@ -48,7 +48,8 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 
 ## Trening z ciężarem, chwyt 63 cm (2026-12-28, `models/chinup_ms700_63cm/`)
 - Od zera, lewa = prawa, drabinka co 5 kg z progiem 60%: 1 kg zaliczone po ok. 0,2 mln kroków, potem po 50 tys.
-  kroków na każde 5 kg, aż do **60 kg** (ok. 35 min, RTX PRO 4500, 32 symulacje). Zapisane: `best_50kg`, `best_60kg`.
+  kroków na każde 5 kg, aż do **60 kg** (ok. 35 min, RTX PRO 4500, 32 symulacje). Zapisane: `best_{1,10,20,30,40,50,60}kg`
+  i `last` (w trakcie 70 kg); wznowienie: kopia katalogu i `train.py --resume` (bufor doświadczeń nie zachował się).
 - **To nierealistycznie mocne:** z +50 kg (razem 142 kg) broda nad drążkiem w 0,44 s, prędkość do ok. 2,5 m/s.
   Właściciel w realu podciąga się z +50 kg, ale na pewno nie tak szybko. Przyczyna jeszcze niezbadana (podejrzenia:
   za duże mnożniki siły, wiele mięśni pomaga naraz, łopatka sprzężona z ramieniem).
