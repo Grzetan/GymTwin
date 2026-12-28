@@ -83,6 +83,14 @@ MUJOCO_GL=egl .venv/bin/python scripts/video.py models/calibrated_strict --targe
 MUJOCO_GL=egl .venv/bin/python scripts/video.py runs/x --plan demos/chinup_calibrated_strict_1kg.npy --target 2.30
 ```
 
+## Czy utrzyma się statycznie na górze? (2026-12-28, `scripts/hold_sim.py`, bez sieci i treningu)
+Poza z ruchu starego modelu, regulator dobiera 150 sterowań 50 razy na sekundę, siła skalibrowana, 3-4 s:
+- zwis i 2,25 m (7 cm pod drążkiem): trzyma stabilnie; 2,30 m: chwieje się, 2,24-2,29 m;
+- 2,34 m i 2,36 m (broda nad drążkiem): **nie utrzymał**, opada do ok. 2,1 m;
+- 2,34 m z usztywnionym tułowiem i nogami: 2,28-2,33 m, nad drążkiem ok. 1 s z 3 s.
+To nie dowód niemożliwości: regulator jest toporny (z siłą x3 na górze też się chwieje), a test `hold_test.py`
+(statyka, nogi i kręgosłup zablokowane) mówi, że przy 2,35 m wystarcza 71% siły.
+
 ## Czego brakuje (omówione, niezrobione)
 - Podciąganie właściciela (+50 kg) NIE służy do kalibracji (ćwiczenie zbyt bliskie symulowanemu); tylko jako
   sygnał, że model, który nie podciąga się z 1 kg, jest gdzieś wyraźnie zaniżony.
