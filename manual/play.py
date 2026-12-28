@@ -122,10 +122,10 @@ def unstable(data):
             or float(np.abs(data.qvel).max()) > MAX_SPEED)
 
 
-def print_help():
+def print_help(entries=PRESETS + CONTROLS):
     print("Klawisz napina mięsień na 100%. Drugie kliknięcie puszcza. Można trzymać kilka naraz.", flush=True)
     print("Enter: puść wszystko.  N: zwis od nowa.  Spacja: pauza.  Esc: wyjście.\n", flush=True)
-    for key, label, _ in PRESETS + CONTROLS:
+    for key, label, _ in entries:
         print(f"  {key}  {label}", flush=True)
     print(flush=True)
 
@@ -171,14 +171,10 @@ def run_check():
     print("OK")
 
 
-def run_viewer(knee_kg):
+def run_viewer(env, keymap):
     from mujoco import viewer as mjviewer
 
-    print("Układam zwis (ok. 20 s)...", flush=True)
-    env = ChinUpEnv(knee_kg=knee_kg)
-    keymap = build_keymap(env.model)
     reset_hang(env)
-    print_help()
 
     pending, lock = [], threading.Lock()
     active = {code: False for code in keymap}
@@ -264,7 +260,10 @@ def main():
     if args.check:
         run_check()
     else:
-        run_viewer(args.knee_kg)
+        print("Układam zwis (ok. 20 s)...", flush=True)
+        env = ChinUpEnv(knee_kg=args.knee_kg)
+        print_help()
+        run_viewer(env, build_keymap(env.model))
 
 
 if __name__ == "__main__":

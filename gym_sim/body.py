@@ -19,11 +19,11 @@ def _subtree(body):
         child = body.next_body(child)
 
 
-def scale_lengths(spec, s):
+def scale_lengths(spec, s, root_name=ROOT):
     """Mnoży wszystkie długości ciała (nie sceny) przez s. Wołać przed compile()."""
-    root = next(b for b in spec.bodies if b.name == ROOT)
+    root = next(b for b in spec.bodies if b.name == root_name)
     for body in _subtree(root):
-        if body.name != ROOT:
+        if body.name != root_name:
             body.pos *= s
         if body.explicitinertial:
             body.ipos *= s
@@ -57,9 +57,9 @@ def scale_lengths(spec, s):
             equality.data[:5] *= s ** (1 - power)
 
 
-def scale_mass(model, mass=MASS):
+def scale_mass(model, mass=MASS, root_name=ROOT):
     """Skaluje masy i bezwładności ciała do podanej sumy. Ciężary dodane jako ciała "load..." zostają."""
-    root = model.body(ROOT).id
+    root = model.body(root_name).id
     own = []
     for i in range(model.nbody):
         j = i

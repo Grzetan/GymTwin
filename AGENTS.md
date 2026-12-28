@@ -132,6 +132,12 @@ choć regulator (`hold_sim.py`) tyle trzyma, więc samo uczenie też zawodzi. Je
   choć anatomicznie pomaga unosić ramię (podejrzana geometria). Najszerszy: nasz 18/26/32/31, 700: 33/32/26/14.
 - Zginanie łokcia podobne w obu.
 
+### Ręczne sterowanie MS-Human-700 (2026-12-28, `manual/play_ms700.py`, model pobiera `scripts/get_ms700.py`)
+- Zwis nadchwytem na sztywnej dłoni (hak) działa. Siły nieskalibrowane (przełożone mnożniki z `MUSCLE_GROUPS`).
+- Stałe 100% ze zwisu, broda względem góry drążka: bez mięśni ok. -53 cm, `K` -32 cm, `M` -34 cm (tułów wygina się 68°).
+  Szyja bez mięśni odchyla głowę, więc wysokości brody nie porównywać wprost ze starym modelem.
+- Też nie ma biernego oporu barku: bez mięśni rotacja i płaszczyzna uniesienia dryfują (37° -> 1°, 31° -> 9° w 1 s).
+
 ## Czego brakuje (omówione, niezrobione)
 - Podciąganie właściciela (+50 kg) NIE służy do kalibracji (ćwiczenie zbyt bliskie symulowanemu); tylko jako
   sygnał, że model, który nie podciąga się z 1 kg, jest gdzieś wyraźnie zaniżony.

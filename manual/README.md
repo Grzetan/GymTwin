@@ -39,3 +39,12 @@ W terminalu widać, ile broda ma do góry drążka (minus = pod) i najlepszy wyn
 Enter puszcza wszystko. N wraca do zwisu. Spacja pauzuje. Esc zamyka okno.
 
 Samo `1` (biceps) w zwisie prawie nie zgina łokcia. Do ciągnięcia w górę potrzeba też pleców, głównie `2`.
+
+## To samo na MS-Human-700: `play_ms700.py`
+```bash
+.venv/bin/python manual/play_ms700.py          # okno; przy pierwszym uruchomieniu pobiera model (ok. 25 MB)
+.venv/bin/python manual/play_ms700.py --check  # bez okna
+```
+- Te same klawisze co w `play.py`, plus `L` czworoboczny, `;` dźwigacz łopatki, `'` zębaty przedni.
+- Siły **nieskalibrowane** na tym modelu (przełożone nasze mnożniki, `--strength` mnoży wszystkie). Dłoń sztywna.
+- To tylko podgląd: trening nadal działa na starym modelu.
