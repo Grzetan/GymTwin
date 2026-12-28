@@ -23,6 +23,9 @@ XML = OUT / PREFIX / "MS-Human-700.xml"
 BAR = np.array([0.35, 0.0, 2.3])
 BAR_TOP = BAR[2] + 0.02  # promień drążka 2 cm
 GRIP = 0.325             # połowa rozstawu dłoni [m]
+# Czas narastania pobudzenia mięśni [s]. W modelu było 10 ms (pełna siła po ok. 0,03 s). 100 ms daje ok. 0,33 s do 90%:
+# to nie fizjologia włókna, tylko przybliżenie wolniejszego rozwijania siły przez człowieka (2026-12-28).
+ACTIVATION_TIME = 0.1
 ARM = ("elv_angle", "shoulder_elv", "shoulder_rot", "elbow_flexion", "pro_sup", "deviation", "flexion")
 # punkty w pozie zerowej oryginalnego modelu (świat; dłonie: prawa), przeliczane do układów ciał
 CHIN_WORLD = np.array([0.03, 0.0, 1.522])
@@ -183,6 +186,7 @@ def build_model(knee_kg=1.0, strength=None):
     factors[muscle_ids(model, DISABLED)] = 0.0
     factors[_leg_muscles(model)] = 0.0
     scale_strength(model, slice(None), factors)
+    model.actuator_dynprm[:, 0] = ACTIVATION_TIME
     return model, hands
 
 

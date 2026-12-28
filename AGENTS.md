@@ -129,3 +129,8 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - Skąd tempo: siła na drążku to ok. 175% ciężaru na dole, ale 60-95% w górnej połowie ruchu (łokcie dochodzą do
   końca zakresu 126°). Ludzik wyrzuca się z dołu i górę przelatuje częściowo z rozpędu. Mięśnie mają >90% pobudzenia
   już po 0,08 s.
+
+## Wolniejsze narastanie siły: 100 ms (2026-12-28, decyzja właściciela)
+- `ACTIVATION_TIME = 0.1` w `gym_sim/ms700.py` (było 10 ms). Modele sprzed tej zmiany zachowują się teraz inaczej;
+  filmy w `models/` sprzed zmiany pokazują ruch z 10 ms (commit `37254fc`).
+- Bez douczania: sieć 75 kg zalicza 30, 50 i 60 kg (0,66 / 0,72 / 0,90 s).
