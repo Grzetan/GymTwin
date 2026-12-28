@@ -124,6 +124,14 @@ choć regulator (`hold_sim.py`) tyle trzyma, więc samo uczenie też zawodzi. Je
   a LAT1 jest skrócony do 0,38 L0 (prawie bez siły). DELT3 w tym zakresie unosi ramię, zamiast je ściągać.
 - Zestaw `K`: łokcie 11 cm za ciałem, tułów w przód 37°. Brzuch i grzbiet nic nie zmieniają; z rotatorami (W, R): 5 cm, 16°.
 
+### MS-Human-700 sprawdzony na plikach (2026-12-28, wersja 58e19b7f): nie przesiadamy się
+- To nie jest podmiana pliku: inne nazwy ciał i mięśni, brak drążka i ciała `head`, **brak stawów palców** (sztywna dłoń),
+  masa 60 kg, więc od nowa poza, chwyt, skalowanie, kalibracja i grupy.
+- Maks. moment ściągania ramienia (siła oryginalna, uniesienie 160/130/90/45°): nasz 106/110/98/71 Nm,
+  700: 170/216/195/157, ale bez mięśni łopatki 97/139/109/66. Sam zębaty daje 45-51 Nm jako "ściągający",
+  choć anatomicznie pomaga unosić ramię (podejrzana geometria). Najszerszy: nasz 18/26/32/31, 700: 33/32/26/14.
+- Zginanie łokcia podobne w obu.
+
 ## Czego brakuje (omówione, niezrobione)
 - Podciąganie właściciela (+50 kg) NIE służy do kalibracji (ćwiczenie zbyt bliskie symulowanemu); tylko jako
   sygnał, że model, który nie podciąga się z 1 kg, jest gdzieś wyraźnie zaniżony.
