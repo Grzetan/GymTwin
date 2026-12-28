@@ -95,6 +95,23 @@ To nie dowód niemożliwości: regulator jest toporny (z siłą x3 na górze te�
 Ta sama scena co trening. Klawisz przełącza grupę mięśni 0/100% (lewa i prawa razem): 1 biceps, 2 najszerszy,
 reszta w `manual/README.md`. Enter puszcza wszystko, N wraca do zwisu. Układanie zwisu ok. 20 s.
 Nie wołać `viewer.set_texts` w pętli: MuJoCo 3.4 + `key_callback` zakleszcza okno przy pierwszym klawiszu.
+### Trening trzymania (2026-12-28, `scripts/hold_train.py`, modele i logi w `models/hold/`)
+Start: broda 2,34 m (2 cm nad drążkiem), mięśnie już napięte, 3 s; próba kończy się poniżej 2,15 m.
+| siła | kroki | nad drążkiem z 3 s | przetrwanie |
+|---|---|---|---|
+| skalibrowana (x1) | 475 tys. | 0,6 s (tyle trwa samo opadanie) | 1,0 s, od 75 tys. prawie bez zmian |
+| x1,5 (kontrola) | ok. 275 tys. | 1,6 s | 3 s i 5 s (koniec 2,28 m); trening niestabilny |
+Wniosek: poszlaka, że na górze brakuje siły, **nie dowód**: przy x1 sieć nie nauczyła się nawet utrzymać ok. 2,25 m,
+choć regulator (`hold_sim.py`) tyle trzyma, więc samo uczenie też zawodzi. Jeden przebieg na wariant.
+
+## Chwyt z zawiniętymi palcami (2026-12-28, `calibrated=True`)
+- Właściciel chciał, żeby dłonie obejmowały drążek jak w realu (podciąganie na razie odłożone). Obraz: `docs/chinup_grip.png`.
+- Drążek leży u nasady palców (`WRAP`), palce i kciuk zawinięte i zablokowane limitami (`_wrap_fingers`). Dłonie nadal
+  trzymają więzy, więc napinanie palców nic by nie dało; mięśnie palców zostają w sterowaniu (przechodzą przez nadgarstek).
+- Zwis jest o ok. 4 cm niżej (broda 1,665 m). **Wszystkie modele, ruchy i testy skalibrowane sprzed zmiany są nieaktualne**
+  (`models/calibrated_strict/`, `models/hold/`, `demos/*calibrated*`, `demos/hold_pose_2.34.npz`): trzeba szukać i trenować
+  od nowa. `calibrated=False` ma stary chwyt, więc `models/chinup_nadchwyt/` działa.
+- Kciuk idzie pod drążkiem trochę po skosie (ogranicza go zakres stawów).
 
 ## Czego brakuje (omówione, niezrobione)
 - Podciąganie właściciela (+50 kg) NIE służy do kalibracji (ćwiczenie zbyt bliskie symulowanemu); tylko jako
@@ -124,7 +141,7 @@ MSK-Bench (commit 38bc257, pobierany do `external/`):
   Nowe: `models/chinup_nadchwyt/` (1, 5, 10 kg, ok. 250 tys. kroków, ok. 20 min na podzie).
 
 ## RunPod
-- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 3,99 $.
+- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo 2026-12-27 po testach: ok. 3,30 $.
 - Sterowanie: `scripts/pod/pod.py` (create/exec/put/get/status/kill). Pod sam się usuwa po zadanym czasie;
   dysk znika razem z nim, więc wyniki pobrać wcześniej. Zawsze na końcu `kill` i `status`.
 - SSH i rest.runpod.io nie działają z sesji w chmurze; działa GraphQL i proxy HTTPS poda.
