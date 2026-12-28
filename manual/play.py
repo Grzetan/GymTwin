@@ -17,7 +17,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from gym_sim.chinup_env import MAX_SPEED, ChinUpEnv
+from gym_sim.chinup_env import BAR_TOP, MAX_SPEED, ChinUpEnv
 
 # Klawisz, nazwa, mięśnie prawej strony (lewa dokładana automatycznie) albo przedrostki tułowia/nóg.
 CONTROLS = [
@@ -54,6 +54,13 @@ CONTROLS = [
     ("V", "biodrowo-ledzwiowy", ("iliacus", "psoas")),
     ("B", "posladkowy wielki", ("glmax1", "glmax2", "glmax3")),
 ]
+# gotowe zestawy: None = wszystkie mięśnie, inaczej lista nazw
+PRESETS = [
+    ("M", "WSZYSTKIE miesnie", None),
+    # to samo co klawisze 1-6; bez glowy dlugiej tricepsa, bo prostuje lokiec i walczy z bicepsem
+    ("K", "ciagniecie: biceps, ramienne, najszerszy, obly wiekszy, naramienny tylny",
+     ("BIClong", "BICshort", "BRA", "BRD", "LAT1", "LAT2", "LAT3", "TMAJ", "DELT3")),
+]
 KEY_OFF, KEY_RESET, KEY_PAUSE = 257, 78, 32  # Enter, N, spacja
 RELAXED = np.array([0.62, 0.62, 0.64, 0.28])
 TENSED = np.array([0.95, 0.12, 0.08, 1.0])
@@ -84,6 +91,9 @@ def build_keymap(model):
     keys = {}
     for key, label, tokens in CONTROLS:
         keys[ord(key)] = {"key": key, "label": label, "ids": actuator_ids(model, tokens)}
+    for key, label, tokens in PRESETS:
+        ids = np.arange(model.nu) if tokens is None else actuator_ids(model, tokens)
+        keys[ord(key)] = {"key": key, "label": label, "ids": ids}
     return keys
 
 
@@ -115,7 +125,7 @@ def unstable(data):
 def print_help():
     print("Klawisz napina mięsień na 100%. Drugie kliknięcie puszcza. Można trzymać kilka naraz.", flush=True)
     print("Enter: puść wszystko.  N: zwis od nowa.  Spacja: pauza.  Esc: wyjście.\n", flush=True)
-    for key, label, _ in CONTROLS:
+    for key, label, _ in PRESETS + CONTROLS:
         print(f"  {key}  {label}", flush=True)
     print(flush=True)
 
@@ -147,6 +157,17 @@ def run_check():
     print(f"aktywacja bicepsa {env.data.act[biceps].mean():.2f}, najszerszego {env.data.act[lats].mean():.2f}")
     if env.data.act[biceps].mean() < 0.9 or env.data.act[lats].mean() < 0.9:
         raise RuntimeError("mięśnie nie doszły do pełnej aktywacji")
+    for key, label, _ in PRESETS:
+        reset_hang(env)
+        highest = start
+        for _ in range(1500):
+            apply_ctrl(env.data, keymap, {ord(key): True})
+            mujoco.mj_step(env.model, env.data)
+            if unstable(env.data):
+                print(f"{key}: fizyka się rozsypała")
+                break
+            highest = max(highest, float(env.chin()[2]))
+        print(f"{key} {label}: najwyżej {highest:.3f} m ({(highest - BAR_TOP) * 100:+.0f} cm względem góry drążka)")
     print("OK")
 
 
@@ -176,6 +197,9 @@ def run_viewer(knee_kg):
         viewer.cam.lookat[:] = [0.3, 0, 1.5]
         viewer.cam.distance, viewer.cam.elevation, viewer.cam.azimuth = 3.6, -5, 130
         viewer.opt.tendongroup[:] = 1
+        # podgląd MuJoCo ma własne skróty na literach i cyfrach (np. ukrywanie warstw), więc przywracamy widok
+        flags, groups = viewer.opt.flags.copy(), [viewer.opt.geomgroup.copy(), viewer.opt.sitegroup.copy()]
+        highest = env.hang_chin_z
         steps = max(1, int(round(1 / 60 / env.model.opt.timestep)))
         while viewer.is_running():
             started = time.time()
@@ -204,6 +228,7 @@ def run_viewer(knee_kg):
             with viewer.lock():
                 if reset_frames:
                     reset_hang(env)
+                    highest = env.hang_chin_z
                     reset_frames -= 1
                 apply_ctrl(env.data, keymap, active)
                 if not paused:
@@ -216,10 +241,15 @@ def run_viewer(knee_kg):
                             break
                 color_tendons(env.model, env.data)
                 chin = float(env.chin()[2])
+                highest = max(highest, chin)
+                viewer.opt.flags[:], viewer.opt.geomgroup[:], viewer.opt.sitegroup[:] = flags, *groups
+                viewer.opt.tendongroup[:] = 1
             viewer.sync()
             if started - last_status > 0.5:
                 on = [keymap[c]["key"] for c, flag in active.items() if flag]
-                print(f"broda {chin:.3f} m  wlaczone: {' '.join(on) if on else '-'}", flush=True)
+                trunk, legs = env.tilt()
+                print(f"broda {(chin - BAR_TOP) * 100:+.0f} cm od gory drazka (najwyzej {(highest - BAR_TOP) * 100:+.0f})  "
+                      f"tulow {trunk:.0f} nogi {legs:.0f} st.  wlaczone: {' '.join(on) if on else '-'}", flush=True)
                 last_status = started
             leftover = steps * env.model.opt.timestep - (time.time() - started)
             if leftover > 0:

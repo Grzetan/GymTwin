@@ -95,6 +95,9 @@ To nie dowód niemożliwości: regulator jest toporny (z siłą x3 na górze te�
 Ta sama scena co trening. Klawisz przełącza grupę mięśni 0/100% (lewa i prawa razem): 1 biceps, 2 najszerszy,
 reszta w `manual/README.md`. Enter puszcza wszystko, N wraca do zwisu. Układanie zwisu ok. 20 s.
 Nie wołać `viewer.set_texts` w pętli: MuJoCo 3.4 + `key_callback` zakleszcza okno przy pierwszym klawiszu.
+`M` = wszystkie mięśnie, `K` = zestaw ciągnący (1-6). Stałe 100% od zwisu daje mało: M -58 cm, K -52 cm
+(broda względem góry drążka; zwis to -66 cm). Mięśnie przeciwne walczą ze sobą i brak rozłożenia w czasie.
+
 ### Trening trzymania (2026-12-28, `scripts/hold_train.py`, modele i logi w `models/hold/`)
 Start: broda 2,34 m (2 cm nad drążkiem), mięśnie już napięte, 3 s; próba kończy się poniżej 2,15 m.
 | siła | kroki | nad drążkiem z 3 s | przetrwanie |

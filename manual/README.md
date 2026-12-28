@@ -13,6 +13,8 @@ Legenda jest w terminalu: napis na oknie MuJoCo 3.4 przy klawiszu zawiesza podgl
 
 | Klawisz | Mięsień |
 |---|---|
+| M | **wszystkie mięśnie** |
+| K | **ciągnięcie** (to samo co 1–6) |
 | 1 | biceps |
 | 2 | najszerszy grzbietu |
 | 3 | obły większy |
@@ -31,6 +33,8 @@ Legenda jest w terminalu: napis na oknie MuJoCo 3.4 przy klawiszu zawiesza podgl
 | H J | palce |
 | Z X C | brzuch i prostownik grzbietu |
 | V B | biodro |
+
+W terminalu widać, ile broda ma do góry drążka (minus = pod) i najlepszy wynik od resetu.
 
 Enter puszcza wszystko. N wraca do zwisu. Spacja pauzuje. Esc zamyka okno.
 
