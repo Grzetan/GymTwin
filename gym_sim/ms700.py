@@ -36,6 +36,9 @@ MUSCLE_GROUPS = {
     "zginacze_lokcia": (("BIClong", "BICshort", "BRA", "BRD"), 1.97),  # strict barbell curl 40 kg x6
     "ciagnace_ramie": (("LD", "TMAJ", "PECM2", "PECM3", "DELT3", "TRIlong"), 1.35),  # wiosłowanie hantlem 50 kg x8
 }
+# Wyłączone (decyzja właściciela 2026-12-28): mięsień zębaty w tym modelu przez sprzężoną łopatkę ściąga ramię w dół
+# (80-100 Nm na stronę), a u człowieka pomaga je unosić.
+DISABLED = ("SerrAnt",)
 
 
 def other_strength():
@@ -141,6 +144,7 @@ def build_model(knee_kg=1.0, strength=None):
     factors = np.full(model.nu, other_strength() if strength is None else strength)
     for muscles, factor in MUSCLE_GROUPS.values():
         factors[muscle_ids(model, muscles)] = factor
+    factors[muscle_ids(model, DISABLED)] = 0.0
     scale_strength(model, slice(None), factors)
     return model, hands
 

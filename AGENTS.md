@@ -70,6 +70,12 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   wyłączony zębaty. Czy to wystarczy, pokaże dopiero nowy trening.
 - Rachunek "maks. ciężar w bezruchu" (programowanie liniowe na pozach z ruchu) okazał się niewiarygodny; nie używać.
 
+## Zębaty wyłączony (2026-12-28)
+- `DISABLED = ("SerrAnt",)` w `gym_sim/ms700.py`: siła zero (wyjście sieci zostaje, ale nic nie robi). Kalibracja bez zmian.
+- Modele w `models/chinup_ms700_63cm/` były trenowane Z zębatym; od tej zmiany zachowują się inaczej niż na filmie
+  (działają jak na filmie z commitem `bd4bca1`).
+- Do decyzji: nogi nieruchome w stałej pozycji (bez sterowania nimi), potem nowy trening od zera.
+
 ## Pułapki i uwagi
 - Dłoń MS-700 jest sztywna (brak stawów palców): drążek siedzi w haku, trzymany więzami `connect`.
 - Łopatka i obojczyk są sprzężone z uniesieniem ramienia; mięsień zębaty liczy się jako "ściągający" (podejrzane).
