@@ -124,3 +124,8 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - 50 kg w 0,54 s (maks. 1,6 m/s), 75 kg w 0,62 s.
 - **Ludzik jest wyraźnie za mocny:** 75 kg przy realnych +50 kg właściciela (ta liczba nie służy do kalibracji).
   Przyczyna niezbadana. Nie pokazywać wyniku jako przewidywania dla właściciela.
+- **Sprawdzone później:** model `best_75kg` bez douczania zalicza **80 kg** (10/10 z zaburzonym startem), 85 kg nie.
+  Niezaliczone 80 kg w treningu to wina treningu, nie siły.
+- Skąd tempo: siła na drążku to ok. 175% ciężaru na dole, ale 60-95% w górnej połowie ruchu (łokcie dochodzą do
+  końca zakresu 126°). Ludzik wyrzuca się z dołu i górę przelatuje częściowo z rozpędu. Mięśnie mają >90% pobudzenia
+  już po 0,08 s.
