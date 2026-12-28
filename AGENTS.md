@@ -100,6 +100,15 @@ Start: broda 2,34 m (2 cm nad drążkiem), mięśnie już napięte, 3 s; próba 
 Wniosek: poszlaka, że na górze brakuje siły, **nie dowód**: przy x1 sieć nie nauczyła się nawet utrzymać ok. 2,25 m,
 choć regulator (`hold_sim.py`) tyle trzyma, więc samo uczenie też zawodzi. Jeden przebieg na wariant.
 
+## Chwyt z zawiniętymi palcami (2026-12-28, `calibrated=True`)
+- Właściciel chciał, żeby dłonie obejmowały drążek jak w realu (podciąganie na razie odłożone). Obraz: `docs/chinup_grip.png`.
+- Drążek leży u nasady palców (`WRAP`), palce i kciuk zawinięte i zablokowane limitami (`_wrap_fingers`). Dłonie nadal
+  trzymają więzy, więc napinanie palców nic by nie dało; mięśnie palców zostają w sterowaniu (przechodzą przez nadgarstek).
+- Zwis jest o ok. 4 cm niżej (broda 1,665 m). **Wszystkie modele, ruchy i testy skalibrowane sprzed zmiany są nieaktualne**
+  (`models/calibrated_strict/`, `models/hold/`, `demos/*calibrated*`, `demos/hold_pose_2.34.npz`): trzeba szukać i trenować
+  od nowa. `calibrated=False` ma stary chwyt, więc `models/chinup_nadchwyt/` działa.
+- Kciuk idzie pod drążkiem trochę po skosie (ogranicza go zakres stawów).
+
 ## Czego brakuje (omówione, niezrobione)
 - Podciąganie właściciela (+50 kg) NIE służy do kalibracji (ćwiczenie zbyt bliskie symulowanemu); tylko jako
   sygnał, że model, który nie podciąga się z 1 kg, jest gdzieś wyraźnie zaniżony.

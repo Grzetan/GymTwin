@@ -32,6 +32,7 @@ ELBOW_FLEXORS = MUSCLE_GROUPS["zginacze_lokcia"][0]
 OTHER_STRENGTH = float(np.mean([factor for _, factor in MUSCLE_GROUPS.values()]))
 MAX_SPEED = 200.0  # [rad/s lub m/s]; w normalnym ruchu kilkanaście
 GRIP = 0.22  # połowa rozstawu nadgarstków [m]
+WRAP = 0.029  # odległość środków stawów palców od osi drążka przy zawiniętym chwycie [m]
 CHIN = "chin"
 # (prawa, lewa) nazwy stawów ręki
 ARM = [("elv_angle", "elv_angle_l"), ("shoulder_elv", "shoulder_elv_l"), ("shoulder_rot", "shoulder_lot"),
@@ -130,7 +131,7 @@ def _apply_couplings(model, data):
             data.qpos[model.jnt_qposadr[a]] = model.qpos0[model.jnt_qposadr[a]] + np.polyval(model.eq_data[i][:5][::-1], x)
 
 
-def _solve_grip_pose(model, data):
+def _solve_grip_pose(model, data, wrap=False):
     """Ręce wyprostowane nad głową, nadchwyt, łokcie zginają się przed ciało, środek ciężkości pod drążkiem."""
     ids = [(model.joint(r).id, model.joint(l).id) for r, l in ARM]
     lo = np.array([model.jnt_range[r][0] for r, _ in ids])
@@ -154,7 +155,12 @@ def _solve_grip_pose(model, data):
         place(v)
         res = []
         for side, sign in (("", -1), ("_l", 1)):
-            res += list(10 * (data.body("lunate" + side).xpos - (BAR + [0, sign * GRIP, -0.06])))
+            if wrap:  # drążek u nasady palców, po stronie dłoni (od przodu), nadgarstek prawie prosty pod kostkami
+                res += list(20 * (data.body("proxph3" + side).xpos - (BAR + [-WRAP, sign * GRIP, -0.008])))
+                res += list(2 * data.xaxis[model.joint("mcp3_flexion" + side).id][[0, 2]])  # palce prostopadle do drążka
+                res += list(10 * (data.body("lunate" + side).xpos - (BAR + [-WRAP - 0.005, sign * GRIP, -0.07])) * [0.5, 1, 0.3])
+            else:
+                res += list(10 * (data.body("lunate" + side).xpos - (BAR + [0, sign * GRIP, -0.06])))
             # kciuk do środka (nadchwyt)
             res.append(8 * (sign * (data.body("distal_thumb" + side).xpos[1] - data.body("distph5" + side).xpos[1]) + 0.08))
         res.append(3 * (v[3 + elbow] - 0.05))  # łokcie proste
@@ -180,6 +186,46 @@ def _solve_grip_pose(model, data):
     place(best.x)
 
 
+def _wrap_fingers(model, data):
+    """Zawija palce i kciuk wokół drążka i blokuje je w tej pozie (tylko wygląd: dłonie i tak trzymają więzy).
+    Mięśnie palców zostają w sterowaniu, bo przechodzą przez nadgarstek."""
+    joint = mujoco.mjtObj.mjOBJ_JOINT
+    chains = [([f"mcp{i}_flexion", f"pm{i}_flexion", f"md{i}_flexion"], [f"midph{i}", f"distph{i}"]) for i in (2, 3, 4, 5)]
+    chains.append((["cmc_abduction", "cmc_flexion", "mp_flexion", "ip_flexion"], ["proximal_thumb", "distal_thumb"]))
+    for joints, bodies in chains:
+        ids = [model.joint(name).id for name in joints]
+        adr = [model.jnt_qposadr[j] for j in ids]
+        lo, hi = model.jnt_range[ids].T.copy()
+        last = bodies[-1]
+        thumb = last == "distal_thumb"
+
+        def residual(angles):
+            data.qpos[adr] = angles
+            mujoco.mj_kinematics(model, data)
+            points = [data.body(name).xpos.copy() for name in bodies]
+            points.append(points[-1] + 0.6 * (points[-1] - points[-2]))  # opuszek
+            res = [(np.hypot(*(point - BAR)[[0, 2]]) - (WRAP if not thumb else WRAP - 0.003)) * 30 for point in points]
+            tip = points[-1] - BAR
+            # palce idą górą na przód i w dół, kciuk dołem na przód (chwyt zamknięty)
+            res += [20 * (tip[0] - 0.022), 20 * (tip[2] - (-0.022 if thumb else 0.008))]
+            if not thumb:
+                res.append(20 * max(BAR[2] + WRAP - points[0][2], 0))
+            else:  # kciuk dookoła drążka, pod palcem wskazującym, a nie wzdłuż drążka
+                res.append(8 * (points[-1][1] - data.body("proxph2").xpos[1]))
+            return np.r_[res, 0.05 * angles]
+
+        sol = least_squares(residual, np.clip(0.6 * np.ones(len(adr)), lo, hi), bounds=(lo, hi))
+        for name, address, value in zip(joints, adr, sol.x):
+            for full in (name, left_name(model, joint, name)):
+                j = model.joint(full).id
+                data.qpos[model.jnt_qposadr[j]] = value
+                model.jnt_limited[j] = 1
+                model.jnt_range[j] = value - 0.005, value + 0.005
+                model.jnt_solref[j] = 0.005, 1
+                model.jnt_solimp[j][:3] = 0.99, 0.999, 0.01
+    mujoco.mj_forward(model, data)
+
+
 def _attach_hands(model, data):
     """Przyczepia dłonie do drążka w pozie zwisu. Każda dłoń ma dwa punkty na osi drążka, więc nie może się
     zsunąć ani odkręcić, ale może się obracać wokół drążka jak przy prawdziwym chwycie."""
@@ -196,10 +242,12 @@ def _attach_hands(model, data):
             model.eq_active0[i] = 1
 
 
-def hang_state(model):
+def hang_state(model, wrap=False):
     """Spoczynkowy pełny zwis: poza z kinematyki, potem 4 s bezwładnego zwisu z wytłumieniem bujania."""
     data = mujoco.MjData(model)
-    _solve_grip_pose(model, data)
+    _solve_grip_pose(model, data, wrap)
+    if wrap:
+        _wrap_fingers(model, data)
     _attach_hands(model, data)
     data.qvel[:] = 0
     data.ctrl[:] = 0
@@ -255,7 +303,7 @@ class ChinUpEnv(gym.Env):
                  target=TARGET, split_upper=None):
         self.target = target  # wysokość brody [m], od której próba jest zaliczona
         self.model = build_model(knee_kg, strength, calibrated)
-        self.hang_qpos = hang_state(self.model)  # przy okazji ustawia zaczepy w self.model
+        self.hang_qpos = hang_state(self.model, wrap=calibrated)  # przy okazji ustawia zaczepy w self.model
         self.data = mujoco.MjData(self.model)
         self.render_mode = render_mode
         self.upright = upright  # False: dowolna technika, także zamach
