@@ -18,13 +18,12 @@ parser.add_argument("run")
 parser.add_argument("--name", default="best")
 parser.add_argument("--strength", type=float)
 parser.add_argument("--target", type=float, help="wysokość brody do zaliczenia [m]")
-parser.add_argument("--uncalibrated", action="store_true", help="ciało sprzed skalowania (modele z models/chinup_nadchwyt)")
 parser.add_argument("--knee-kg", type=float, default=1.0)
 parser.add_argument("--free-style", action="store_true")
 parser.add_argument("--plan", help="zamiast sieci odtwórz ruch znaleziony przez feasibility.py (plik .npy)")
 args = parser.parse_args()
 run = Path(args.run)
-env = ChinUpEnv(calibrated=not args.uncalibrated, knee_kg=args.knee_kg, strength=args.strength, render_mode="rgb_array", upright=not args.free_style, **({"target": args.target} if args.target else {}))
+env = ChinUpEnv(knee_kg=args.knee_kg, strength=args.strength, render_mode="rgb_array", upright=not args.free_style, **({"target": args.target} if args.target else {}))
 env.reset(seed=0)
 env._reset_data(noise=0.0)
 if args.plan:
@@ -33,7 +32,7 @@ if args.plan:
     target = run / "plan.mp4"
 else:
     # pliki .pkl to pickle: wczytuj tylko własne treningi
-    norm = VecNormalize.load(str(run / f"{args.name}_norm.pkl"), DummyVecEnv([lambda: ChinUpEnv(calibrated=not args.uncalibrated, knee_kg=args.knee_kg, strength=args.strength)]))
+    norm = VecNormalize.load(str(run / f"{args.name}_norm.pkl"), DummyVecEnv([lambda: ChinUpEnv(knee_kg=args.knee_kg, strength=args.strength)]))
     model = SAC.load(run / f"{args.name}.zip", device="cpu")
     policy = lambda obs: model.predict(norm.normalize_obs(obs), deterministic=True)[0]
     target = run / f"{args.name}.mp4"

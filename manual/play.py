@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Ręczne podciąganie: klawisz napina grupę mięśni na 100%, ponowne kliknięcie puszcza.
 
-Start w pełnym zwisie, to samo ciało i zaczepy co w treningu. Sterowanie jest przełącznikiem,
-bo przy podciąganiu trzeba trzymać kilka grup naraz.
+Start w pełnym zwisie, to samo ciało (MS-Human-700) i zaczepy co w treningu.
 Użycie: .venv/bin/python manual/play.py
         .venv/bin/python manual/play.py --check   # bez okna: czy klawisze ruszają mięśniami
 """
@@ -17,12 +16,13 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from gym_sim.chinup_env import BAR_TOP, MAX_SPEED, ChinUpEnv
+from gym_sim.chinup_env import MAX_SPEED, ChinUpEnv
+from gym_sim.ms700 import BAR_TOP, muscle_ids
 
 # Klawisz, nazwa, mięśnie prawej strony (lewa dokładana automatycznie) albo przedrostki tułowia/nóg.
 CONTROLS = [
     ("1", "biceps", ("BIClong", "BICshort")),
-    ("2", "najszerszy grzbietu", ("LAT1", "LAT2", "LAT3")),
+    ("2", "najszerszy grzbietu", ("LD",)),
     ("3", "obly wiekszy", ("TMAJ",)),
     ("4", "ramienny", ("BRA",)),
     ("5", "ramienno-promieniowy", ("BRD",)),
@@ -46,53 +46,35 @@ CONTROLS = [
     ("D", "zginacz nadgarstka promieniowy", ("FCR",)),
     ("F", "zginacz nadgarstka lokciowy", ("FCU",)),
     ("G", "dloniowy dlugi", ("PL",)),
-    ("H", "zginacze palcow", ("FDS5", "FDS4", "FDS3", "FDS2", "FDP5", "FDP4", "FDP3", "FDP2", "FPL")),
-    ("J", "prostownik palcow", ("EDC5", "EDC4", "EDC3", "EDC2", "EDM", "EIP", "EPL", "EPB")),
+    ("H", "zginacze palcow", ("FDSL", "FDSR", "FDSM", "FDSI", "FDPL", "FDPR", "FDPM", "FDPI", "FPL")),
+    ("J", "prostownik palcow", ("EDCL", "EDCR", "EDCM", "EDCI", "EDM", "EIP", "EPL", "EPB")),
     ("Z", "prosty brzucha", ("rect_abd",)),
     ("X", "skosne brzucha", ("EO", "IO")),
-    ("C", "prostownik grzbietu", ("Ps_", "IL_", "LTpT_", "LTpL_", "QL_", "MF_")),
-    ("V", "biodrowo-ledzwiowy", ("iliacus", "psoas")),
+    ("C", "prostownik grzbietu", ("Ps", "IL", "LTpT", "LTpL", "QL", "MF")),
+    ("V", "biodrowo-ledzwiowy", ("iliacus", "Ps")),
     ("B", "posladkowy wielki", ("glmax1", "glmax2", "glmax3")),
+    ("L", "czworoboczny", ("trap",)),
+    (";", "dzwigacz lopatki", ("levator_scap",)),
+    ("'", "zebaty przedni", ("SerrAnt",)),
 ]
 # gotowe zestawy: None = wszystkie mięśnie, inaczej lista nazw
 PRESETS = [
     ("M", "WSZYSTKIE miesnie", None),
     # to samo co klawisze 1-6; bez glowy dlugiej tricepsa, bo prostuje lokiec i walczy z bicepsem
     ("K", "ciagniecie: biceps, ramienne, najszerszy, obly wiekszy, naramienny tylny",
-     ("BIClong", "BICshort", "BRA", "BRD", "LAT1", "LAT2", "LAT3", "TMAJ", "DELT3")),
+     ("BIClong", "BICshort", "BRA", "BRD", "LD", "TMAJ", "DELT3")),
 ]
 KEY_OFF, KEY_RESET, KEY_PAUSE = 257, 78, 32  # Enter, N, spacja
 RELAXED = np.array([0.62, 0.62, 0.64, 0.28])
 TENSED = np.array([0.95, 0.12, 0.08, 1.0])
 
 
-def actuator_ids(model, tokens):
-    """Indeksy aktuatorów: dokładna nazwa (+ _l / _r) albo przedrostek grupy tułowia i nóg."""
-    ids = []
-    for i in range(model.nu):
-        name = model.actuator(i).name
-        for token in tokens:
-            if token.endswith("_"):
-                if name.startswith(token):
-                    ids.append(i)
-                    break
-            elif name in (token, token + "_l", token + "_r"):
-                ids.append(i)
-                break
-            elif name.startswith(token) and name[len(token):len(token) + 1] in "0123456789_":
-                ids.append(i)
-                break
-    if not ids:
-        raise RuntimeError(f"brak mięśni dla {tokens}")
-    return np.array(ids, int)
-
-
 def build_keymap(model):
     keys = {}
     for key, label, tokens in CONTROLS:
-        keys[ord(key)] = {"key": key, "label": label, "ids": actuator_ids(model, tokens)}
+        keys[ord(key)] = {"key": key, "label": label, "ids": muscle_ids(model, tokens)}
     for key, label, tokens in PRESETS:
-        ids = np.arange(model.nu) if tokens is None else actuator_ids(model, tokens)
+        ids = np.arange(model.nu) if tokens is None else muscle_ids(model, tokens)
         keys[ord(key)] = {"key": key, "label": label, "ids": ids}
     return keys
 
@@ -136,12 +118,12 @@ def run_check():
     keymap = build_keymap(env.model)
     reset_hang(env)
     start = float(env.chin()[2])
-    elbow0 = float(env.data.qpos[env.model.joint("elbow_flexion").qposadr[0]])
+    elbow0 = float(env.data.qpos[env.model.joint("elbow_flexion_r").qposadr[0]])
     active = {ord("1"): True, ord("2"): True}
     apply_ctrl(env.data, keymap, active)
     biceps = keymap[ord("1")]["ids"]
     lats = keymap[ord("2")]["ids"]
-    assert set(biceps) == {env.model.actuator(n).id for n in ("BIClong", "BICshort", "BIClong_l", "BICshort_l")}
+    assert set(biceps) == {env.model.actuator(n).id for n in ("BIClong_r", "BICshort_r", "BIClong_l", "BICshort_l")}
     assert env.data.ctrl[biceps].min() == 1 and env.data.ctrl[lats].min() == 1
     assert env.data.ctrl.sum() == len(biceps) + len(lats)
     highest = start
@@ -151,7 +133,7 @@ def run_check():
         if unstable(env.data):
             raise RuntimeError("fizyka rozsypała się przy 1+2")
         highest = max(highest, float(env.chin()[2]))
-    elbow1 = float(env.data.qpos[env.model.joint("elbow_flexion").qposadr[0]])
+    elbow1 = float(env.data.qpos[env.model.joint("elbow_flexion_r").qposadr[0]])
     print(f"klawisze: {len(keymap)}, mięśnie bicepsa: {len(biceps)}, najszerszego: {len(lats)}")
     print(f"start broda {start:.3f} m, po 1 s z 1+2 max {highest:.3f} m, łokieć {np.degrees(elbow0):.0f} -> {np.degrees(elbow1):.0f} deg")
     print(f"aktywacja bicepsa {env.data.act[biceps].mean():.2f}, najszerszego {env.data.act[lats].mean():.2f}")

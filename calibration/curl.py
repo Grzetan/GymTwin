@@ -13,41 +13,49 @@ import mujoco
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gym_sim.body import HEIGHT, MODEL_HEIGHT, scale_lengths, scale_mass
-from gym_sim.chinup_env import ELBOW_FLEXORS, XML, _mirror_left_joints
+from gym_sim.body import scale_mass
+from gym_sim.ms700 import MUSCLE_GROUPS, load_spec, muscle_ids, scale_strength
 
+ELBOW_FLEXORS = MUSCLE_GROUPS["zginacze_lokcia"][0]
 FOREARM = 0.33       # łokieć -> środek chwytu u właściciela (183 cm) [m]
-SUPINATION = -80.0   # podchwyt na sztandze [stopnie pro_sup]
-TOP = np.radians(115)  # góra ruchu; wyżej mnożnik rośnie (125 stopni: 1,44, 105: 1,25)
+TOP = np.radians(115)  # góra ruchu
 DT = 0.002
-SIDES = ("", "_l")
+SIDES = ("_r", "_l")
+
+
+def supination(model):
+    """pro_sup (rad), przy którym dłoń stojącego ludzika jest w podchwycie: kciuk na zewnątrz."""
+    data = mujoco.MjData(model)
+
+    def thumb_out(angle):
+        data.qpos[:] = model.qpos0
+        data.qpos[model.joint("elbow_flexion_r").qposadr[0]] = np.radians(90)
+        data.qpos[model.joint("pro_sup_r").qposadr[0]] = angle
+        mujoco.mj_forward(model, data)
+        thumb = next(g for g in range(model.ngeom) if model.geom(g).name == "hand_thumbdist")
+        return -data.geom_xpos[thumb][1]  # prawa ręka: na zewnątrz to -y
+
+    return max(np.linspace(*model.joint("pro_sup_r").range, 37), key=thumb_out)
 
 
 def build(kg, k):
     """Model z połową sztangi w każdej dłoni i zginaczami łokcia pomnożonymi przez k (reszta x1)."""
-    spec = mujoco.MjSpec.from_file(str(XML))
-    scale_lengths(spec, HEIGHT / MODEL_HEIGHT)
-    for equality in spec.equalities:
-        if equality.type != mujoco.mjtEq.mjEQ_JOINT:
-            equality.active = False
-    probe = spec.compile()
-    d = mujoco.MjData(probe)
-    pose(probe, d, np.radians(90))
-    for side in SIDES:  # punkt chwytu: w stronę śródręcza, FOREARM od łokcia
-        elbow, hand, palm = (d.body(name + side).xpos for name in ("ulna", "lunate", "thirdmc"))
-        grip = elbow + FOREARM * (palm - elbow) / np.linalg.norm(palm - elbow)
-        local = d.body("lunate" + side).xmat.reshape(3, 3).T @ (grip - hand)
-        load = spec.body("lunate" + side).add_body(name=f"load{side}", pos=local)
+    spec, _, hands, _ = load_spec()
+    for side in SIDES:
+        probe = hands["hand" + side]["srodek"]  # środek chwytu w układzie dłoni
+        load = spec.body("hand" + side).add_body(name=f"load{side}", pos=probe)
         load.add_geom(name=f"load{side}", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.005, 0, 0],
                       mass=kg / 2, contype=0, conaffinity=0, rgba=[0, 0, 0, 0])
     model = spec.compile()
-    _mirror_left_joints(model)
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    for side in SIDES:  # przesuń ciężar wzdłuż linii łokieć-chwyt, żeby ramię siły było jak u właściciela
+        elbow, grip = data.body("ulna" + side).xpos, data.body("load" + side).xpos
+        wanted = elbow + FOREARM * (grip - elbow) / np.linalg.norm(grip - elbow)
+        hand = data.body("hand" + side)
+        model.body_pos[model.body("load" + side).id] = hand.xmat.reshape(3, 3).T @ (wanted - hand.xpos)
     scale_mass(model)
-    for name in ELBOW_FLEXORS:
-        for side in SIDES:
-            i = model.actuator(name + side).id
-            model.actuator_gainprm[i, 2] *= k
-            model.actuator_biasprm[i, 2] *= k
+    scale_strength(model, muscle_ids(model, ELBOW_FLEXORS), k)
     return model
 
 
@@ -55,7 +63,7 @@ def pose(model, data, angle):
     """Stanie z rękami przy tułowiu, podchwyt, zadany kąt łokci."""
     data.qpos[:] = model.qpos0
     for side in SIDES:
-        data.qpos[model.joint("pro_sup" + side).qposadr[0]] = np.radians(SUPINATION)
+        data.qpos[model.joint("pro_sup" + side).qposadr[0]] = supination(model)
         data.qpos[model.joint("elbow_flexion" + side).qposadr[0]] = angle
     mujoco.mj_forward(model, data)
 
@@ -66,7 +74,7 @@ class Curl:
         self.data = mujoco.MjData(self.model)
         self.q = [self.model.joint("elbow_flexion" + s).qposadr[0] for s in SIDES]
         self.v = [self.model.joint("elbow_flexion" + s).dofadr[0] for s in SIDES]
-        self.flexors = [self.model.actuator(n + s).id for n in ELBOW_FLEXORS for s in SIDES]
+        self.flexors = muscle_ids(self.model, ELBOW_FLEXORS)
         self.mass = np.zeros((self.model.nv, self.model.nv))
         self.angle, self.speed = 0.0, 0.0
         pose(self.model, self.data, 0.0)
@@ -120,9 +128,6 @@ def record(path, loads, k, seconds=7.0, fps=25):
     for label, kg in loads:
         curl = Curl(kg, k)
         model = curl.model
-        for g in range(model.ngeom):  # drążek i jego słupki nie są tu potrzebne
-            if "HighBar" in (model.body(model.geom_bodyid[g]).name or ""):
-                model.geom_rgba[g, 3] = 0
         panels.append(dict(label=label, kg=kg, curl=curl, renderer=mujoco.Renderer(model, 640, 420),
                            activation=0.0, top_at=None))
     camera = mujoco.MjvCamera()
@@ -153,8 +158,8 @@ def record(path, loads, k, seconds=7.0, fps=25):
                     p["top_at"] = t
             curl.torque(curl.angle, curl.speed, p["activation"])
             d, renderer = curl.data, p["renderer"]
-            camera.lookat[:] = d.body("Full Body").xpos + [0.1, 0, 0.05]
-            camera.lookat[2] = (d.body("head").xpos[2] + d.body("calcn_r").xpos[2]) / 2
+            camera.lookat[:] = d.body("pelvis").xpos + [0.1, 0, 0.05]
+            camera.lookat[2] = (d.body("head_neck").xpos[2] + d.body("calcn_r").xpos[2]) / 2
             renderer.update_scene(d, camera, option)
             draw_barbell(renderer.scene, d, p["kg"])
             image = Image.fromarray(renderer.render())

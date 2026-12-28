@@ -15,8 +15,8 @@ import numpy as np
 from scipy.optimize import linprog, minimize_scalar
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gym_sim.body import HEIGHT, MODEL_HEIGHT, scale_lengths, scale_mass
-from gym_sim.chinup_env import MUSCLE_GROUPS, XML, _apply_couplings, _mirror_left_joints
+from gym_sim.body import scale_mass
+from gym_sim.ms700 import MUSCLE_GROUPS, couplings, load_spec, muscle_ids, scale_strength
 
 FLEXORS, FLEXOR_FACTOR = MUSCLE_GROUPS["zginacze_lokcia"]
 PULLERS = MUSCLE_GROUPS["ciagnace_ramie"][0]
@@ -27,32 +27,31 @@ DT = 0.004
 
 class Row:
     def __init__(self, kg, k, torso=TORSO):
-        spec = mujoco.MjSpec.from_file(str(XML))
-        scale_lengths(spec, HEIGHT / MODEL_HEIGHT)
-        for equality in spec.equalities:
-            if equality.type != mujoco.mjtEq.mjEQ_JOINT:
-                equality.active = False
-        load = spec.body("lunate").add_body(name="load")  # hantel w dłoni
-        load.add_geom(name="load", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.005, 0, 0], pos=[0, -0.05, 0],
+        spec, _, hands, _ = load_spec()
+        load = spec.body("hand_r").add_body(name="load", pos=hands["hand_r"]["srodek"])  # hantel w dłoni
+        load.add_geom(name="load", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.005, 0, 0],
                       mass=kg, contype=0, conaffinity=0, rgba=[0, 0, 0, 0])
         model = spec.compile()
-        _mirror_left_joints(model)
         scale_mass(model)
-        for muscles, factor in ((FLEXORS, FLEXOR_FACTOR), (PULLERS, k)):
-            for name in muscles:
-                i = model.actuator(name).id
-                model.actuator_gainprm[i, 2] *= factor
-                model.actuator_biasprm[i, 2] *= factor
+        flexors = muscle_ids(model, FLEXORS, sides=("_r",))
+        pullers = muscle_ids(model, PULLERS, sides=("_r",))
+        scale_strength(model, flexors, FLEXOR_FACTOR)
+        scale_strength(model, pullers, k)
         self.model, self.data = model, mujoco.MjData(model)
-        self.muscles = [model.actuator(n).id for n in FLEXORS + PULLERS]
-        tilt = np.zeros(4)
-        mujoco.mju_axisAngle2Quat(tilt, np.array([0.0, 1.0, 0.0]), np.radians(90 - torso))
-        self.root = np.zeros(4)
-        mujoco.mju_mulQuat(self.root, tilt, model.qpos0[3:7].copy())
-        self.elbow = model.joint("elbow_flexion")
+        self.muscles = list(flexors) + list(pullers)
+        # tułów w przód do TORSO stopni nad poziom (dodatni kierunek tak, żeby głowa poszła w +x)
+        self.tilt = self._tilt_sign(90 - torso) * np.radians(90 - torso)
+        self.elbow = model.joint("elbow_flexion_r")
         self.mass = np.zeros((model.nv, model.nv))
         self.table = {}
         self.start = 90 - torso  # ramię wisi pionowo
+
+    def _tilt_sign(self, degrees):
+        m, d = self.model, self.data
+        d.qpos[:] = m.qpos0
+        d.qpos[m.joint("pelvis_tilt").qposadr[0]] = np.radians(degrees)
+        mujoco.mj_kinematics(m, d)
+        return 1.0 if d.body("head_neck").xpos[0] > d.body("pelvis").xpos[0] else -1.0
 
     def pose(self, shoulder):
         """Kąt barku [stopnie, 0 = ramię wzdłuż tułowia] -> pełne ustawienie z pionowym przedramieniem."""
@@ -62,16 +61,16 @@ class Row:
 
             def place(elbow):
                 d.qpos[:] = m.qpos0
-                d.qpos[3:7] = self.root
-                d.qpos[m.joint("elv_angle").qposadr[0]] = np.radians(90)  # ruch w płaszczyźnie przód-tył
-                d.qpos[m.joint("shoulder_elv").qposadr[0]] = np.radians(key)
+                d.qpos[m.joint("pelvis_tilt").qposadr[0]] = self.tilt
+                d.qpos[m.joint("elv_angle_r").qposadr[0]] = np.radians(90)  # ruch w płaszczyźnie przód-tył
+                d.qpos[m.joint("shoulder_elv_r").qposadr[0]] = np.radians(key)
                 d.qpos[self.elbow.qposadr[0]] = elbow
-                _apply_couplings(m, d)
+                couplings(m, d)
                 mujoco.mj_kinematics(m, d)
-                forearm = d.body("lunate").xpos - d.body("ulna").xpos
+                forearm = d.body("hand_r").xpos - d.body("ulna_r").xpos
                 return forearm[2] / np.linalg.norm(forearm)  # -1 = pionowo w dół
 
-            elbow = minimize_scalar(place, bounds=(0, np.radians(130)), method="bounded").x
+            elbow = minimize_scalar(place, bounds=(0, self.elbow.range[1]), method="bounded").x
             place(elbow)
             self.table[key] = d.qpos.copy()
         return self.table[key]

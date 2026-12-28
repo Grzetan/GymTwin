@@ -1,14 +1,14 @@
-"""Przeskalowanie ciała MSK-Bench pod właściciela: wzrost (wszystkie długości) i masa.
+"""Przeskalowanie ciała MS-Human-700 pod właściciela: wzrost (wszystkie długości) i masa.
 
-Długości: kości, siatki, przyczepy i owijki mięśni, zakresy długości mięśni, stawy przesuwne. Drążek zostaje.
-Siły mięśni skaluje się osobno, z testów siłowych (calibration/curl.py).
+Długości: kości, siatki, przyczepy i owijki mięśni, zakresy długości mięśni, stawy przesuwne.
+Siły mięśni skaluje się osobno, z testów siłowych (calibration/).
 """
 import mujoco
 import numpy as np
 
 HEIGHT, MASS = 1.83, 92.0  # właściciel
-MODEL_HEIGHT = 1.689       # wzrost oryginalnego modelu (podeszwy -> czubek głowy)
-ROOT = "Full Body"
+MODEL_HEIGHT = 1.729       # wzrost oryginalnego modelu (z siatek kości w pozie zerowej)
+ROOT = "pelvis"
 
 
 def _subtree(body):
@@ -19,11 +19,11 @@ def _subtree(body):
         child = body.next_body(child)
 
 
-def scale_lengths(spec, s, root_name=ROOT):
+def scale_lengths(spec, s):
     """Mnoży wszystkie długości ciała (nie sceny) przez s. Wołać przed compile()."""
-    root = next(b for b in spec.bodies if b.name == root_name)
+    root = next(b for b in spec.bodies if b.name == ROOT)
     for body in _subtree(root):
-        if body.name != root_name:
+        if body.name != ROOT:
             body.pos *= s
         if body.explicitinertial:
             body.ipos *= s
@@ -57,9 +57,9 @@ def scale_lengths(spec, s, root_name=ROOT):
             equality.data[:5] *= s ** (1 - power)
 
 
-def scale_mass(model, mass=MASS, root_name=ROOT):
+def scale_mass(model, mass=MASS):
     """Skaluje masy i bezwładności ciała do podanej sumy. Ciężary dodane jako ciała "load..." zostają."""
-    root = model.body(root_name).id
+    root = model.body(ROOT).id
     own = []
     for i in range(model.nbody):
         j = i

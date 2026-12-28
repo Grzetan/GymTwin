@@ -8,7 +8,6 @@ apt-get update -qq
 apt-get install -y -qq libegl1 libgl1 libglvnd0 >/dev/null   # renderowanie bez ekranu (MUJOCO_GL=egl)
 command -v uv >/dev/null || pip install -q uv
 rm -rf .venv
-bash scripts/setup.sh
 bash scripts/setup_train.sh
 .venv/bin/python -c 'import torch; assert torch.cuda.is_available(); x=torch.randn(512,512,device="cuda"); print(torch.cuda.get_device_name(0), float((x@x).sum())!=0)'
 echo POD_SETUP_OK
