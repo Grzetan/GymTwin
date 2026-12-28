@@ -15,6 +15,8 @@ env._reset_data(0.0)
 print(f"mięśni {m.nu}, wyjść sterujących {env.action_space.shape[0]}, wejść {env.observation_space.shape[0]}, "
       f"masa {m.body_mass.sum():.1f} kg")
 assert m.nu == 700 and env.group.max() + 1 == env.action_space.shape[0]
+names = [m.actuator(i).name for i in range(m.nu)]
+assert all(env.group[i] == env.group[names.index(n[:-1] + "l")] for i, n in enumerate(names) if n.endswith("_r")), "lewa != prawa"
 start = float(env.chin()[2])
 print(f"broda na starcie: {start:.2f} m, góra drążka: {BAR_TOP:.2f} m")
 assert start < BAR_TOP - 0.4

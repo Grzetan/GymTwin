@@ -22,7 +22,7 @@ XML = OUT / PREFIX / "MS-Human-700.xml"
 
 BAR = np.array([0.35, 0.0, 2.3])
 BAR_TOP = BAR[2] + 0.02  # promień drążka 2 cm
-GRIP = 0.22              # połowa rozstawu dłoni [m]
+GRIP = 0.30              # połowa rozstawu dłoni [m]
 ARM = ("elv_angle", "shoulder_elv", "shoulder_rot", "elbow_flexion", "pro_sup", "deviation", "flexion")
 # punkty w pozie zerowej oryginalnego modelu (świat; dłonie: prawa), przeliczane do układów ciał
 CHIN_WORLD = np.array([0.03, 0.0, 1.522])
@@ -122,13 +122,14 @@ def build_model(knee_kg=1.0, strength=None):
     for tibia in ("tibia_r", "tibia_l"):  # ciężar po połowie na każde kolano
         if knee_kg > 0:
             weight = spec.body(tibia).add_body(name=f"load_{tibia}", pos=[0.06 * size, 0, 0])
-            weight.add_geom(name=f"weight_{tibia}", type=mujoco.mjtGeom.mjGEOM_SPHERE,
-                            size=[0.045 * knee_kg ** (1 / 4), 0, 0], mass=knee_kg / 2, contype=0, conaffinity=0,
-                            rgba=[0.1, 0.3, 0.9, 1])
+            weight.add_geom(name=f"weight_{tibia}", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.02, 0, 0],
+                            mass=knee_kg / 2, contype=0, conaffinity=0, rgba=[0, 0, 0, 0])  # niewidoczna masa
     for hand in ("hand_r", "hand_l"):
         for point in (0, 1):
             spec.add_equality(name=f"grip_{hand}_{point}", type=mujoco.mjtEq.mjEQ_CONNECT,
                               objtype=mujoco.mjtObj.mjOBJ_BODY, name1=hand, name2="HighBar", active=False)
+    if knee_kg > 0:
+        _add_plate(spec, knee_kg)
     spec.body("head_neck").add_site(name="chin", pos=chin, size=[0.012, 0, 0], rgba=[1, 0.1, 0.1, 1])
     model = spec.compile()
     scale_mass(model)
@@ -142,6 +143,26 @@ def build_model(knee_kg=1.0, strength=None):
         factors[muscle_ids(model, muscles)] = factor
     scale_strength(model, slice(None), factors)
     return model, hands
+
+
+def _add_plate(spec, kg):
+    """Wygląd ciężaru: jeden talerz przed kolanami. Masę niosą niewidoczne kule po połowie na każdej nodze
+    (talerz sam nic nie waży); jest przymocowany do prawej goleni, a przy lewa = prawa nogi idą razem."""
+    raw = mujoco.MjModel.from_xml_path(str(XML))
+    data = mujoco.MjData(raw)
+    mujoco.mj_forward(raw, data)
+    size = HEIGHT / MODEL_HEIGHT
+    knee = data.body("tibia_r")
+    rotation = knee.xmat.reshape(3, 3)
+    radius = min(0.085 + 0.02 * np.sqrt(kg), 0.225)  # 1 kg: 21 cm średnicy, 40 kg: 42 cm
+    center = knee.xpos * size * [1, 0, 1] + [0.11, 0, -0.04]  # w linii środka ciała, tuż przed kolanami
+    local = rotation.T @ (center - knee.xpos * size)
+    axis = rotation.T @ np.array([1.0, 0, 0])  # talerz płaską stroną do przodu
+    for name, r, half, color in (("plate", radius, 0.018, [0.08, 0.08, 0.09, 1]),
+                                 ("plate_hub", radius * 0.3, 0.022, [0.55, 0.56, 0.6, 1]),
+                                 ("plate_hole", radius * 0.13, 0.024, [0.02, 0.02, 0.02, 1])):
+        spec.body("tibia_r").add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[r, half, 0], pos=local,
+                                      zaxis=axis, mass=0, contype=0, conaffinity=0, rgba=color)
 
 
 def couplings(model, data):

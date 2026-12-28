@@ -20,7 +20,7 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 
 ## Stan (2026-12-28)
 - `gym_sim/ms700.py` (model, skalowanie 183 cm / 92 kg, drążek, zwis, kalibrowane grupy), `gym_sim/chinup_env.py`
-  (`GymSimChinUp-v0`: 142 wyjścia, 315 wejść; ręce i obręcz barkowa osobno lewa/prawa, nogi i tułów w grupach).
+  (`GymSimChinUp-v0`; liczba wyjść i sterowanie: patrz niżej).
 - Siła: zginacze łokcia x1,97, ciągnące ramię x1,35, reszta x1,66 (`calibration/README.md`; mocno zależy od założeń).
 - **Sieci jeszcze nie trenowano** na tym modelu (poza testem 3000 kroków).
 - Stałe 100% ze zwisu (broda względem góry drążka, zwis ok. -54 cm): `K` -22 cm, `M` -18 cm.
@@ -38,6 +38,13 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   Łokcie do 8 cm za linią (granica), szyja odchylona 29° (dozwolone), nogi rozjeżdżają się w wykroku (nic za to nie karze).
 - Nagranie: `MUJOCO_GL=egl .venv/bin/python scripts/video.py models/chinup_ms700`
 - Do zrobienia: dłuższy trening, ciężar (`--ladder`), ewentualnie kara za nogi i za wysiłek.
+
+## Zmiana: chwyt 60 cm, lewa = prawa, talerz (2026-12-28)
+- Decyzja właściciela: szerszy chwyt (`GRIP = 0.30`, dłonie ok. 58 cm), sterowanie lewa = prawa (103 wyjścia zamiast 142),
+  ciężar pokazany jako jeden talerz przed kolanami (masa nadal w niewidocznych kulach po połowie na nogę).
+- Powód: przy chwycie 44 cm łokieć kończył zakres (126°) na brodzie ok. 2,16 m i resztę model robił nadgarstkami.
+- `models/chinup_ms700/` i ruchy w `demos/` są sprzed tej zmiany (142 wyjścia): **nie uruchomią się z obecnym kodem**
+  (działają z commitem `6d8718f`). Właściciel chce zaakceptować pozycję startową przed nowym treningiem.
 
 ## Pułapki i uwagi
 - Dłoń MS-700 jest sztywna (brak stawów palców): drążek siedzi w haku, trzymany więzami `connect`.

@@ -17,16 +17,15 @@ ELBOW_FREE, ELBOW_LIMIT = 0.05, 0.08  # o tyle metrów łokieć może cofnąć s
 CHIN_BEHIND = 0.15  # o tyle metrów w poziomie broda może być za drążkiem, żeby próba się liczyła
 MAX_SPEED = 200.0  # [rad/s lub m/s]; w normalnym ruchu kilkanaście
 
-# Mięśnie ręki i obręczy barkowej: sterowane osobno dla lewej i prawej strony (początki nazw).
+# Mięśnie ręki i obręczy barkowej (początki nazw): tu grupy są drobne, w nogach i tułowiu grubsze.
 UPPER = ("LD", "DELT", "SUPSP", "INFSP", "SUBSC", "TMIN", "TMAJ", "PECM", "CORB", "TRI", "ANC", "SUP", "BIC", "BRA",
          "BRD", "ECR", "ECU", "FCR", "FCU", "PL", "PT", "PQ", "trap", "levator", "SerrAnt", "FD", "ED", "EIP", "EPL",
          "EPB", "FPL", "APL")
 
 
 def group_name(name):
-    """Nazwa wyjścia sterującego mięśniem. Pasma jednego mięśnia idą razem; nogi, tułów i szyja: lewa = prawa."""
+    """Nazwa wyjścia sterującego mięśniem. Pasma jednego mięśnia idą razem, lewa strona = prawa."""
     base = re.sub(r"_[rlRL]$", "", name)
-    side = name[len(base):].lower() or "_r"
     if base.startswith(UPPER):
         if base.startswith(("DELT", "PECM")):  # trzy części to osobne mięśnie
             key = base
@@ -42,7 +41,7 @@ def group_name(name):
             key = "SerrAnt"
         else:
             key = base
-        return key + side
+        return key
     if base.startswith(("IL_", "EO", "IO", "ExtIC", "IntIC", "Ps_", "LTpT", "LTpL", "QL", "MF", "multifidus")):
         return re.match(r"[A-Za-z]+", base).group()
     return re.sub(r"(_T\d.*|_c\d.*|_m\d.*|\d)$", "", base)
