@@ -81,6 +81,14 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   78 mięśni samych nóg ma siłę zero (`_lock_legs`, `_leg_muscles` w `gym_sim/ms700.py`). Liczba wejść sieci: 276.
 - Modele w `models/chinup_ms700_63cm/` (315 wejść) **nie uruchomią się** z tym kodem; działają z commitem `bd4bca1`.
 
+## Wynik: nogi proste, bez zębatego (2026-12-28, `models/chinup_ms700_nogi/`)
+- Od zera, drabinka co 10 kg: 1 kg po ok. 0,55 mln kroków, potem 10-40 kg po 50 tys. kroków na próg.
+- **40 kg:** 0,62 s, broda 9 cm za drążkiem, tułów 22°, 10/10 z zaburzonym startem.
+- **50 kg:** 0,72 s, 8 cm za, tułów 23°, 10/10 (`best_50kg` = najlepszy stan z próby). Trening dalej się rozjechał
+  (zaliczenia 38% -> 0% po 0,95 mln kroków), więc 60 kg nie sprawdzone. To nie jest dowód, że więcej się nie da.
+- Właściciel w realu robi +50 kg (nie używać do kalibracji). Zgodność z wynikiem jest obiecująca, nie potwierdzona.
+- Do sprawdzenia: skąd rozjazd przy 50 kg (np. mniejsze kroki co 5 kg, wznowienie od `best_40kg`).
+
 ## Pułapki i uwagi
 - Dłoń MS-700 jest sztywna (brak stawów palców): drążek siedzi w haku, trzymany więzami `connect`.
 - Łopatka i obojczyk są sprzężone z uniesieniem ramienia; mięsień zębaty liczy się jako "ściągający" (podejrzane).
