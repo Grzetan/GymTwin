@@ -22,9 +22,15 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - `gym_sim/ms700.py` (model, skalowanie 183 cm / 92 kg, drążek, zwis, kalibrowane grupy), `gym_sim/chinup_env.py`
   (`GymSimChinUp-v0`: 142 wyjścia, 315 wejść; ręce i obręcz barkowa osobno lewa/prawa, nogi i tułów w grupach).
 - Siła: zginacze łokcia x1,97, ciągnące ramię x1,35, reszta x1,66 (`calibration/README.md`; mocno zależy od założeń).
-- **Jeszcze nie trenowano** na tym modelu poza testem 3000 kroków. Nie ma ruchu startowego ani sieci.
+- **Sieci jeszcze nie trenowano** na tym modelu (poza testem 3000 kroków).
 - Stałe 100% ze zwisu (broda względem góry drążka, zwis ok. -54 cm): `K` -22 cm, `M` -18 cm.
-- Następny krok: `feasibility.py` (czy strict jest wykonalny), potem `train.py --demo`.
+- `feasibility.py` na podzie (2026-12-28, start od zestawu `K`, ruchy i filmy w `demos/`):
+  - **wg obecnych zasad zalicza** po 20 pokoleniach (ok. 4 min): `chinup_ms700_1kg.npy`, broda 2,36 m, 9/10 z zaburzonym
+    startem. Ale odchyla się w tył: broda **32 cm za drążkiem**, głowa odchylona (+29° przez cały czas).
+  - wariant kontrolny (głowa trzymana prosto sztywnością 300, broda ma być <= 10 cm za drążkiem, 250 pokoleń):
+    `chinup_ms700_1kg_glowa_prosto.npy`, broda 2,355 m (3,5 cm nad drążkiem), 17 cm za nim, tułów 22°, nogi 40°.
+    Te dwie dodatkowe reguły **nie są w środowisku**; właściciel jeszcze nie zdecydował.
+- Następny krok: decyzja o regułach (broda przy drążku, głowa), potem `train.py --demo`.
 
 ## Pułapki i uwagi
 - Dłoń MS-700 jest sztywna (brak stawów palców): drążek siedzi w haku, trzymany więzami `connect`.
@@ -38,7 +44,7 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - Modele `.pkl`/`.zip`: wczytywać tylko własne treningi.
 
 ## RunPod
-- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo ok. 3,30 $ (2026-12-28).
+- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo ok. 2,50 $ (2026-12-28).
 - Sterowanie: `scripts/pod/pod.py` (create/exec/put/get/status/kill). Pod sam się usuwa po zadanym czasie;
   dysk znika razem z nim, więc wyniki pobrać wcześniej. Zawsze na końcu `kill` i `status`.
 - SSH i rest.runpod.io nie działają z sesji w chmurze; działa GraphQL i proxy HTTPS poda.
