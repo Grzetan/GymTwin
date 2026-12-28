@@ -122,6 +122,9 @@ def activations():
 d.qvel[:] = 0
 d.act[:] = 0
 a = activations()
+(ROOT / "runs").mkdir(exist_ok=True)
+np.savez(ROOT / "runs" / f"hold_pose_{height:.2f}.npz", q=target, a=a)  # start dla hold_train.py
+print(f"poza: tułów {env.tilt()[0]:.0f}°, nogi {env.tilt()[1]:.0f}°, łokcie {env.elbow_back() * 100:.0f} cm")
 d.act[:] = G @ a
 env.elbow_worst = env.tilt_worst = 0.0
 heights = []
