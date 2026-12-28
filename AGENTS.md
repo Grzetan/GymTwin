@@ -89,6 +89,10 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - Właściciel w realu robi +50 kg (nie używać do kalibracji). Zgodność z wynikiem jest obiecująca, nie potwierdzona.
 - Do sprawdzenia: skąd rozjazd przy 50 kg (np. mniejsze kroki co 5 kg, wznowienie od `best_40kg`).
 
+### Model z 50 kg na większych ciężarach, bez douczania (2026-12-28, `ciezary_50_80.mp4`)
+- `best_50kg`: 60 kg -> broda 2,345 m (3 cm nad drążkiem, do progu brakuje 1,5 cm), 70 kg -> 2,27 m, 80 kg -> 2,19 m.
+  Zaburzony start: 50 kg 10/10, 60-80 kg 0/10. To dolna granica możliwości: sieć nie trenowała na tych ciężarach.
+
 ## Pułapki i uwagi
 - Dłoń MS-700 jest sztywna (brak stawów palców): drążek siedzi w haku, trzymany więzami `connect`.
 - Łopatka i obojczyk są sprzężone z uniesieniem ramienia; mięsień zębaty liczy się jako "ściągający" (podejrzane).
@@ -101,7 +105,7 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - Modele `.pkl`/`.zip`: wczytywać tylko własne treningi.
 
 ## RunPod
-- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo ok. 1,70 $ (2026-12-28).
+- Klucz w `RUN_POD_API_KEY` (nie wypisywać, nie wrzucać na poda). Saldo ok. 20 $ (2026-12-28).
 - Sterowanie: `scripts/pod/pod.py` (create/exec/put/get/status/kill). Pod sam się usuwa po zadanym czasie;
   dysk znika razem z nim, więc wyniki pobrać wcześniej. Zawsze na końcu `kill` i `status`.
 - SSH i rest.runpod.io nie działają z sesji w chmurze; działa GraphQL i proxy HTTPS poda.
