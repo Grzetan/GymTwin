@@ -57,6 +57,17 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - Uwaga przy sterowaniu z poda: `cd ... && export ... && setsid nohup python &` daje w `$!` PID powłoki, nie Pythona.
   SIGINT nie działa na proces w tle; pauza: `kill -STOP -- -<pid pythona>`, wznowienie `-CONT`.
 
+### Skąd nadwyżka siły przy 50 kg (zbadane 2026-12-28 na `best_50kg`)
+- Praca netto mięśni ok. 1000 J przy potrzebnych ok. 900 J (energia się zgadza, fizyka nie daje nic za darmo).
+- **Wykop z nóg:** przy 50 kg zwis startowy ma kolana zgięte o 53° (talerz jest na goleniach). W pierwsze 0,12 s model
+  prostuje kolana i wygina biodra, rozpędzając talerz. Nogi i brzuch: ok. 560 J.
+- **Mięsień zębaty i czworoboczny:** ok. 310 J (zębaty 210 J, najwięcej ze wszystkich). U człowieka zębaty nie ciągnie
+  w dół; działa tak przez sprzężenie łopatki z ramieniem.
+- Bicepsy, ramienne, najszerszy, pierś: tylko ok. 250 J. Skracają się wolno (najwyżej ok. 1 długości włókna/s).
+- Propozycja (czeka na decyzję właściciela): ciężar na pasie przy biodrach zamiast na goleniach, nogi nieruchome
+  (kara lub sztywność), wyłączony zębaty. Czy to wystarczy, pokaże dopiero nowy trening.
+- Rachunek "maks. ciężar w bezruchu" (programowanie liniowe na pozach z ruchu) okazał się niewiarygodny; nie używać.
+
 ## Pułapki i uwagi
 - Dłoń MS-700 jest sztywna (brak stawów palców): drążek siedzi w haku, trzymany więzami `connect`.
 - Łopatka i obojczyk są sprzężone z uniesieniem ramienia; mięsień zębaty liczy się jako "ściągający" (podejrzane).
