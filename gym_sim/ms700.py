@@ -39,6 +39,41 @@ MUSCLE_GROUPS = {
 # Wyłączone (decyzja właściciela 2026-12-28): mięsień zębaty w tym modelu przez sprzężoną łopatkę ściąga ramię w dół
 # (80-100 Nm na stronę), a u człowieka pomaga je unosić.
 DISABLED = ("SerrAnt",)
+# Nogi nieruchome, proste (decyzja właściciela 2026-12-28): stawy trzymane więzami w 0°, mięśnie samych nóg wyłączone.
+
+
+def _lock_legs(spec, model_xml):
+    """Więzy na stawach nóg (biodra, kolana, stopy). Stawy zależne od innych (np. przesuw kolana) idą za nimi."""
+    raw = mujoco.MjModel.from_xml_path(str(model_xml))
+    dependent = {raw.eq_obj1id[i] for i in range(raw.neq) if raw.eq_type[i] == mujoco.mjtEq.mjEQ_JOINT}
+    for j in range(raw.njnt):
+        if j not in dependent and _in_leg(raw, raw.jnt_bodyid[j]):
+            name = raw.joint(j).name
+            spec.add_equality(name=f"lock_{name}", type=mujoco.mjtEq.mjEQ_JOINT, objtype=mujoco.mjtObj.mjOBJ_JOINT,
+                              name1=name, data=np.r_[0.0, np.zeros(10)], solref=[0.004, 1],
+                              solimp=[0.99, 0.999, 0.001, 0.5, 2])
+
+
+def _in_leg(model, body):
+    femurs = {model.body("femur_r").id, model.body("femur_l").id}
+    while body:
+        if body in femurs:
+            return True
+        body = model.body_parentid[body]
+    return False
+
+
+def _leg_muscles(model):
+    """Mięśnie, których cały przebieg jest na miednicy i nogach (lędźwiowy sięga kręgosłupa, więc zostaje)."""
+    pelvis = model.body("pelvis").id
+    ids = []
+    for i in range(model.nu):
+        t = model.actuator_trnid[i, 0]
+        path = range(model.tendon_adr[t], model.tendon_adr[t] + model.tendon_num[t])
+        bodies = [model.site_bodyid[model.wrap_objid[w]] for w in path if model.wrap_type[w] == mujoco.mjtWrap.mjWRAP_SITE]
+        if any(_in_leg(model, b) for b in bodies) and all(b == pelvis or _in_leg(model, b) for b in bodies):
+            ids.append(i)
+    return np.array(ids, int)
 
 
 def other_strength():
@@ -133,6 +168,7 @@ def build_model(knee_kg=1.0, strength=None):
                               objtype=mujoco.mjtObj.mjOBJ_BODY, name1=hand, name2="HighBar", active=False)
     if knee_kg > 0:
         _add_plate(spec, knee_kg)
+    _lock_legs(spec, XML)
     spec.body("head_neck").add_site(name="chin", pos=chin, size=[0.012, 0, 0], rgba=[1, 0.1, 0.1, 1])
     model = spec.compile()
     scale_mass(model)
@@ -145,6 +181,7 @@ def build_model(knee_kg=1.0, strength=None):
     for muscles, factor in MUSCLE_GROUPS.values():
         factors[muscle_ids(model, muscles)] = factor
     factors[muscle_ids(model, DISABLED)] = 0.0
+    factors[_leg_muscles(model)] = 0.0
     scale_strength(model, slice(None), factors)
     return model, hands
 

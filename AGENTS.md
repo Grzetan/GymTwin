@@ -76,6 +76,11 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   (działają jak na filmie z commitem `bd4bca1`).
 - Do decyzji: nogi nieruchome w stałej pozycji (bez sterowania nimi), potem nowy trening od zera.
 
+## Nogi nieruchome (2026-12-28)
+- Decyzja właściciela: nogi proste (kolana 0°), ciężar zostaje przy kolanach. Stawy nóg trzymane więzami `lock_*`,
+  78 mięśni samych nóg ma siłę zero (`_lock_legs`, `_leg_muscles` w `gym_sim/ms700.py`). Liczba wejść sieci: 276.
+- Modele w `models/chinup_ms700_63cm/` (315 wejść) **nie uruchomią się** z tym kodem; działają z commitem `bd4bca1`.
+
 ## Pułapki i uwagi
 - Dłoń MS-700 jest sztywna (brak stawów palców): drążek siedzi w haku, trzymany więzami `connect`.
 - Łopatka i obojczyk są sprzężone z uniesieniem ramienia; mięsień zębaty liczy się jako "ściągający" (podejrzane).
