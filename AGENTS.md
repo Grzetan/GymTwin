@@ -59,13 +59,15 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 
 ### Skąd nadwyżka siły przy 50 kg (zbadane 2026-12-28 na `best_50kg`)
 - Praca netto mięśni ok. 1000 J przy potrzebnych ok. 900 J (energia się zgadza, fizyka nie daje nic za darmo).
-- **Wykop z nóg:** przy 50 kg zwis startowy ma kolana zgięte o 53° (talerz jest na goleniach). W pierwsze 0,12 s model
-  prostuje kolana i wygina biodra, rozpędzając talerz. Nogi i brzuch: ok. 560 J.
+- **Zamach nogami:** przy 50 kg zwis startowy ma kolana zgięte o 53°. W pierwsze 0,12 s model odrzuca uda w tył
+  (biodro 9° -> -32°) i prostuje kolana. Ciężar siedzi przy kolanach. Nogi i brzuch: ok. 560 J. Właściciel nie zgadza się,
+  że to kipping; do oceny na poprawionym filmie `models/chinup_ms700_63cm/50kg.mp4`.
+- Pierwszy film "50 kg" był naprawdę z 1 kg (`video.py` miał domyślnie 1 kg). Poprawione: ciężar z nazwy modelu.
 - **Mięsień zębaty i czworoboczny:** ok. 310 J (zębaty 210 J, najwięcej ze wszystkich). U człowieka zębaty nie ciągnie
   w dół; działa tak przez sprzężenie łopatki z ramieniem.
 - Bicepsy, ramienne, najszerszy, pierś: tylko ok. 250 J. Skracają się wolno (najwyżej ok. 1 długości włókna/s).
-- Propozycja (czeka na decyzję właściciela): ciężar na pasie przy biodrach zamiast na goleniach, nogi nieruchome
-  (kara lub sztywność), wyłączony zębaty. Czy to wystarczy, pokaże dopiero nowy trening.
+- Właściciel 2026-12-28: ciężar ZOSTAJE na kolanach (jak w streetliftingu). Do decyzji: nieruchome nogi,
+  wyłączony zębaty. Czy to wystarczy, pokaże dopiero nowy trening.
 - Rachunek "maks. ciężar w bezruchu" (programowanie liniowe na pozach z ruchu) okazał się niewiarygodny; nie używać.
 
 ## Pułapki i uwagi

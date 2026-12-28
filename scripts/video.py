@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Nagrywa próbę wytrenowanego modelu: MUJOCO_GL=egl python scripts/video.py runs/chinup [--name best]"""
-import argparse, sys
+import argparse, re, sys
 from pathlib import Path
 
 import imageio.v2 as imageio
@@ -18,11 +18,15 @@ parser.add_argument("run")
 parser.add_argument("--name", default="best")
 parser.add_argument("--strength", type=float)
 parser.add_argument("--target", type=float, help="wysokość brody do zaliczenia [m]")
-parser.add_argument("--knee-kg", type=float, default=1.0)
+parser.add_argument("--knee-kg", type=float, help="domyślnie z nazwy modelu (best_50kg) albo z knee_kg.txt")
 parser.add_argument("--free-style", action="store_true")
 parser.add_argument("--plan", help="zamiast sieci odtwórz ruch znaleziony przez feasibility.py (plik .npy)")
 args = parser.parse_args()
 run = Path(args.run)
+if args.knee_kg is None:  # bez tego film pokazywałby 1 kg także dla modelu z dużym ciężarem
+    named, saved = re.search(r"_([\d.]+)kg$", args.name), run / "knee_kg.txt"
+    args.knee_kg = float(named[1]) if named else float(saved.read_text()) if saved.exists() else 1.0
+print(f"ciężar: {args.knee_kg:g} kg")
 env = ChinUpEnv(knee_kg=args.knee_kg, strength=args.strength, render_mode="rgb_array", upright=not args.free_style, **({"target": args.target} if args.target else {}))
 env.reset(seed=0)
 env._reset_data(noise=0.0)
