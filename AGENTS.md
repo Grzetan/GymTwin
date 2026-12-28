@@ -11,7 +11,7 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - Bez naśladowania nagrania: model sam wymyśla technikę. Szybki, wybuchowy ruch jest OK.
 - Start w pełnym zwisie, dłonie przyczepione do drążka, nadchwyt, 1 kg przy kolanach.
 - Zaliczone: broda 4 cm nad górą drążka (2,36 m), w pionie (tułów i nogi <= 45° przez całą próbę),
-  łokcie przed ciałem.
+  łokcie przed ciałem, broda w poziomie najwyżej 15 cm za drążkiem (2026-12-28). Głowa może się odchylać do tyłu.
 - Do kalibracji nie używamy podciągania (zbyt bliskie symulowanemu).
 - RunPod do ustawienia i testów; długi trening właściciel puszcza u siebie: RTX 4060 8 GB, 32 GB RAM, Ubuntu.
 - **2026-12-28: tylko MS-Human-700.** Poprzedni model (MSK-Bench, 416 mięśni) usunięty z repo na prośbę właściciela:

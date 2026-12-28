@@ -38,7 +38,7 @@ def rollout(params):
         # w pionie przez CAŁY ruch: inaczej optymalizacja robi zamach i prostuje się dopiero na górze
         strict = strict and (not env.upright or max(info["trunk"], info["legs"]) <= UPRIGHT_LIMIT)
         ok = strict and env.elbow_worst <= ELBOW_LIMIT
-        height = info["chin_z"] if ok else env.hang_chin_z
+        height = info["chin_z"] - info["behind"] if ok else env.hang_chin_z
         best = max(best, height)
         total += min(height, TARGET)
         success = info["is_success"] and ok

@@ -14,6 +14,7 @@ TARGET = BAR_TOP + 0.04  # broda musi być 4 cm nad górą drążka
 TRUNK_FREE, LEGS_FREE = 30.0, 40.0  # odchylenie od pionu bez kary [stopnie]
 UPRIGHT_LIMIT = 45.0  # przy większym odchyleniu broda nad drążkiem się nie liczy
 ELBOW_FREE, ELBOW_LIMIT = 0.05, 0.08  # o tyle metrów łokieć może cofnąć się za linię bark-nadgarstek: bez kary / zaliczone
+CHIN_BEHIND = 0.15  # o tyle metrów w poziomie broda może być za drążkiem, żeby próba się liczyła
 MAX_SPEED = 200.0  # [rad/s lub m/s]; w normalnym ruchu kilkanaście
 
 # Mięśnie ręki i obręczy barkowej: sterowane osobno dla lewej i prawej strony (początki nazw).
@@ -88,6 +89,10 @@ class ChinUpEnv(gym.Env):
         return tuple(float(np.degrees(np.arccos(np.clip(v[2] / np.linalg.norm(v), -1, 1))))
                      for v in (d.body("head_neck").xpos - pelvis, pelvis - feet))
 
+    def chin_behind(self):
+        """O ile metrów za dużo broda jest za drążkiem (0: w granicy CHIN_BEHIND)."""
+        return max(float(BAR[0] - self.chin()[0]) - CHIN_BEHIND, 0.0)
+
     def elbow_back(self):
         """O ile metrów bardziej cofnięty łokieć jest za linią bark-nadgarstek (u człowieka idzie przed ciało)."""
         worst = 0.0
@@ -130,8 +135,12 @@ class ChinUpEnv(gym.Env):
                     or float(np.abs(self.data.qvel).max()) > MAX_SPEED)
         if unstable:
             chin_z = self.hang_chin_z
-        success = not unstable and chin_z > self.target and self.elbow_worst <= ELBOW_LIMIT and (not self.upright or self.tilt_worst <= UPRIGHT_LIMIT)  # strict: pion przez całą próbę
-        reward = -float(np.clip((self.target - chin_z) / (self.target - self.hang_chin_z), 0, 1))
+        behind = self.chin_behind()
+        success = not unstable and behind == 0.0 and chin_z > self.target and self.elbow_worst <= ELBOW_LIMIT and (not self.upright or self.tilt_worst <= UPRIGHT_LIMIT)  # strict: pion przez całą próbę
+        missing = float(np.clip((self.target - chin_z) / (self.target - self.hang_chin_z), 0, 1))
+        reward = -missing
+        # broda za daleko za drążkiem: kara rośnie z wysokością, ale na tyle mała, że ciągnięcie w górę zawsze się opłaca
+        reward -= (1 - missing) * behind / 0.25
         if self.upright:  # 1 punkt kary za każde 30 stopni ponad swobodny zakres
             reward -= (max(trunk - TRUNK_FREE, 0) + max(legs - LEGS_FREE, 0)) / 30
         reward -= max(elbow - ELBOW_FREE, 0) / 0.1  # 1 punkt za każde 10 cm ponad swobodny zakres
@@ -139,7 +148,7 @@ class ChinUpEnv(gym.Env):
             reward += self.success_bonus
         elif unstable:
             reward = -250.0  # tyle co cała zmarnowana próba, żeby nie opłacało się psuć fizyki
-        return self._obs(), reward, bool(success or unstable), False, {"is_success": bool(success), "chin_z": chin_z, "trunk": trunk, "legs": legs, "elbow": elbow}
+        return self._obs(), reward, bool(success or unstable), False, {"is_success": bool(success), "chin_z": chin_z, "trunk": trunk, "legs": legs, "elbow": elbow, "behind": behind}
 
     def render(self):
         if self._renderer is None:
