@@ -369,7 +369,7 @@ def _props(scene, data, exercise, total_kg):
     """Sztanga albo hantel i oparcie (tylko do obrazka)."""
     left, right = data.geom("load_l").xpos.copy(), data.geom("load_r").xpos.copy()
     middle, axis = (left + right) / 2, (left - right) / np.linalg.norm(left - right)
-    steel, plate, pad = [0.7, 0.7, 0.72, 1], [0.1, 0.1, 0.12, 1], [0.15, 0.25, 0.45, 1]
+    steel, plate, pad = [0.7, 0.7, 0.72, 1], [0.1, 0.1, 0.12, 0.3], [0.15, 0.25, 0.45, 1]  # talerze przezroczyste: widać ręce
     if isinstance(exercise, Pullover):
         up = np.array([0, 0, 1.0])
         _capsule(scene, middle - 0.14 * up, middle + 0.14 * up, 0.016, steel)
