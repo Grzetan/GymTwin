@@ -46,6 +46,16 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - `models/chinup_ms700/` i ruchy w `demos/` są sprzed tej zmiany (142 wyjścia): **nie uruchomią się z obecnym kodem**
   (działają z commitem `6d8718f`). Właściciel chce zaakceptować pozycję startową przed nowym treningiem.
 
+## Trening z ciężarem, chwyt 63 cm (2026-12-28, `models/chinup_ms700_63cm/`)
+- Od zera, lewa = prawa, drabinka co 5 kg z progiem 60%: 1 kg zaliczone po ok. 0,2 mln kroków, potem po 50 tys.
+  kroków na każde 5 kg, aż do **60 kg** (ok. 35 min, RTX PRO 4500, 32 symulacje). Zapisane: `best_50kg`, `best_60kg`.
+- **To nierealistycznie mocne:** z +50 kg (razem 142 kg) broda nad drążkiem w 0,44 s, prędkość do ok. 2,5 m/s.
+  Właściciel w realu podciąga się z +50 kg, ale na pewno nie tak szybko. Przyczyna jeszcze niezbadana (podejrzenia:
+  za duże mnożniki siły, wiele mięśni pomaga naraz, łopatka sprzężona z ramieniem).
+- Ciężar w symulacji sprawdzony (masa rośnie poprawnie). Próba 50 kg z zaburzonym startem: 10/10.
+- Uwaga przy sterowaniu z poda: `cd ... && export ... && setsid nohup python &` daje w `$!` PID powłoki, nie Pythona.
+  SIGINT nie działa na proces w tle; pauza: `kill -STOP -- -<pid pythona>`, wznowienie `-CONT`.
+
 ## Pułapki i uwagi
 - Dłoń MS-700 jest sztywna (brak stawów palców): drążek siedzi w haku, trzymany więzami `connect`.
 - Łopatka i obojczyk są sprzężone z uniesieniem ramienia; mięsień zębaty liczy się jako "ściągający" (podejrzane).
