@@ -159,3 +159,12 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   część prób treningowych startuje w dole lub w trakcie zejścia (`random_start`).
 - Nogi uciekają w przód/tył, a technika wygląda nienaturalnie; nic poza łagodną karą tego nie ogranicza.
 - Do spróbowania: kara za stanie w fazie zejścia rosnąca z czasem albo więcej startów tuż przy wyproście.
+
+### Nowe zasady dipa (2026-12-29, decyzja właściciela; obowiązują zamiast wcześniejszych)
+- Dół: oba łokcie zgięte > 90°. Góra: oba < 5° przez 0,5 s. **Wysokości nie mierzymy** (tylko jako zabezpieczenie
+  przed upadkiem). Nogi dalej od pionu niż 30° = próba od razu niezaliczona.
+- Postęp w nagrodzie liczony z kątów łokci. Stary, z wysokości barków, dawał ok. 0,17 za darmo (barki siadają pod
+  ciężarem przy prostych rękach) i tam sieć utykała.
+- Pozy startowe mają teraz zgięte biodra, żeby nogi wisiały pionowo (wcześniej do 41° w dole). Z dołu da się wypchnąć
+  i zaliczyć sztywnym napięciem mięśni. **Sieci z tymi zasadami jeszcze nie trenowano**; `models/dip_ms700_1kg` jest
+  sprzed zmiany (nogi do ok. 80°).

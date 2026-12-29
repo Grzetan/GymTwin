@@ -15,11 +15,12 @@ from gym_sim.ms700 import ARM, XML, add_grips, add_load, couplings, finish_model
 HEIGHT_BARS = 1.6      # wysokość osi poręczy [m]
 WIDTH = 0.28           # połowa rozstawu poręczy [m] (środki 56 cm od siebie)
 RADIUS = 0.022
-DEPTH = 0.02           # poza "dół": środek barku tyle poniżej łokcia [m]; zaliczona głębokość: bark nie wyżej niż łokieć
-LOCKOUT = 12.0         # zaliczona góra: zgięcie obu łokci najwyżej tyle [stopnie]
+DEPTH = 0.02           # poza "dół" (kinematyka): środek barku tyle poniżej łokcia [m]
+BEND = 90.0            # zaliczony dół: oba łokcie zgięte bardziej niż tyle [stopnie]
+LOCKOUT = 5.0          # zaliczona góra: zgięcie obu łokci poniżej tyle [stopnie]
 HOLD = 25              # przez tyle kroków z rzędu (0,5 s)
-SAG = 0.09             # o tyle barki siadają w wyproście pod ciężarem względem pozy z kinematyki [m] (zmierzone)
-FALL_TRUNK = 60.0      # przewrócenie: tułów dalej od pionu [stopnie] albo barki dużo poniżej głębokości
+LEG_LIMIT = 30.0       # nogi dalej od pionu kończą próbę jako niezaliczoną [stopnie]
+FALL_TRUNK = 60.0      # przewrócenie: tułów dalej od pionu [stopnie] albo barki dużo poniżej pozy "dół"
 FALL_DROP = 0.15       # [m]
 FAILURE = -250.0       # koniec próby po przewróceniu albo rozsypaniu fizyki: więcej niż zdyskontowany koszt całej próby
 HOLD_SPEED = 0.15      # i przy prędkości środka ciężkości poniżej [m/s]
@@ -79,7 +80,9 @@ def solve_pose(model, hands, bottom, like=None):
     def place(v):
         data.qpos[:] = model.qpos0
         data.qpos[root] = v[:3]
-        for value, pair in zip(v[3:], ids):
+        for side in ("_r", "_l"):
+            data.qpos[model.jnt_qposadr[model.joint("hip_flexion" + side).id]] = v[-1]
+        for value, pair in zip(v[3:-1], ids):
             for j in pair:
                 data.qpos[model.jnt_qposadr[j]] = value
         couplings(model, data)
@@ -108,17 +111,20 @@ def solve_pose(model, hands, bottom, like=None):
             res.append(20 * (shoulder[2] - (bend[2] - DEPTH)))
         else:
             res.append(3 * (v[3 + elbow] - np.radians(3)))
-        res += list(0.02 * v[3:])
+        res += list(0.02 * v[3:-1])
+        legs = data.body("pelvis").xpos - (data.body("calcn_r").xpos + data.body("calcn_l").xpos) / 2
+        res.append(4 * np.arctan2(legs[0], legs[2]))  # nogi wiszą pionowo (zgięcie w biodrach)
         if like is not None:
             for name in ("shoulder_rot", "pro_sup"):
                 res.append(1.5 * (v[3 + ARM.index(name)] - like.qpos[model.joint(name + "_r").qposadr[0]]))
         return np.array(res)
 
-    lb, ub = np.r_[-1.0, -0.8, -0.9, lo], np.r_[1.0, 2.0, 0.9, hi]
+    hip = model.jnt_range[model.joint("hip_flexion_r").id]
+    lb, ub = np.r_[-1.0, -0.8, -0.9, lo, hip[0]], np.r_[1.0, 2.0, 0.9, hi, hip[1]]
     rng = np.random.default_rng(0)
     best = None
     for _ in range(8):
-        first = np.r_[0.0, 0.8, 0.0, rng.uniform(lo, hi)]
+        first = np.r_[0.0, 0.8, 0.0, rng.uniform(lo, hi), 0.3]
         sol = least_squares(residual, np.clip(first, lb, ub), bounds=(lb, ub), max_nfev=120)
         if best is None or sol.cost < best.cost:
             best = sol
@@ -144,8 +150,9 @@ def attach_hands(model, data):
 class DipEnv(ChinUpEnv):
     """Akcje jak w chin-upie (grupy mięśni, lewa = prawa, 50 Hz).
 
-    Powtórzenie ma dwie fazy: 0 = zejście (aż oba barki będą nie wyżej niż łokcie), 1 = wyjście do wyprostu.
-    Szybkie zejście jest w porządku (decyzja właściciela), przewrócenie kończy próbę.
+    Powtórzenie ma dwie fazy: 0 = zejście (aż oba łokcie zegną się ponad 90°), 1 = wyjście do wyprostu (< 5°).
+    Zaliczenie liczy się z kątów łokci, nie z wysokości. Nogi ponad 30° od pionu kończą próbę.
+    Szybkie zejście jest w porządku (decyzje właściciela), przewrócenie też kończy próbę.
     Nagroda: co krok postęp - 1, gdzie postęp to 0..0,5 w zejściu i 0,5..1 w wyjściu; +10 za utrzymany wyprost.
     """
 
@@ -157,7 +164,7 @@ class DipEnv(ChinUpEnv):
         self.model, hands = build_dip_model(ankle_kg, strength)
         bottom = solve_pose(self.model, hands, bottom=True)
         top = solve_pose(self.model, hands, bottom=False, like=bottom)
-        self.top_qpos, self.top_z = top.qpos.copy(), float(self._shoulder_z(top)) - SAG  # wysokość barków w podporze
+        self.top_qpos, self.top_z = top.qpos.copy(), float(self._shoulder_z(top))
         self.bottom_qpos, self.bottom_z = bottom.qpos.copy(), float(self._shoulder_z(bottom))
         attach_hands(self.model, top)
         self.start_qpos = self.top_qpos
@@ -205,8 +212,8 @@ class DipEnv(ChinUpEnv):
         return self._obs(), {}
 
     def deep(self):
-        """Czy oba barki są nie wyżej niż łokcie."""
-        return all(self.data.body("humerus" + s).xpos[2] <= self.data.body("ulna" + s).xpos[2] for s in ("_r", "_l"))
+        """Czy oba łokcie są zgięte ponad BEND."""
+        return min(self.elbows()) > BEND
 
     def _reset_data(self, noise):
         self.held, self.tilt_worst, self.phase = 0, 0.0, 0
@@ -240,22 +247,25 @@ class DipEnv(ChinUpEnv):
         z = self.bottom_z if unstable else float(self._shoulder_z(self.data))
         if not unstable and self.deep():
             self.phase = 1
-        locked = not unstable and self.phase == 1 and max(self.elbows()) <= LOCKOUT and z > self.top_z - 0.05
+        locked = not unstable and self.phase == 1 and max(self.elbows()) < LOCKOUT
         self.held = self.held + 1 if locked and speed < HOLD_SPEED else 0
         fallen = not unstable and (trunk > FALL_TRUNK or z < self.bottom_z - FALL_DROP)
-        success = not fallen and self.held >= HOLD  # nogi wolne, więc nie wymagamy od nich pionu
-        height = float(np.clip((z - self.bottom_z) / (self.top_z - self.bottom_z), 0, 1))
-        progress = 0.5 + 0.5 * height if self.phase else 0.5 * (1 - height)
+        swung = not unstable and legs > LEG_LIMIT
+        success = not fallen and not swung and self.held >= HOLD
+        if self.phase:  # postęp z łokcia, który jest dalej od celu
+            progress = 0.5 + 0.5 * float(np.clip((BEND - max(self.elbows())) / (BEND - LOCKOUT), 0, 1))
+        else:
+            progress = 0.5 * float(np.clip(min(self.elbows()) / BEND, 0, 1))
         reward = progress - 1.0
-        reward -= max(trunk - 30, 0) / 30 + max(legs - 60, 0) / 60
+        reward -= max(trunk - 30, 0) / 30 + max(legs - 20, 0) / 20  # łagodne ostrzeżenie przed granicą nóg
         if self.phase and not locked:
             reward -= 0.1  # góra bez wyprostu to jeszcze nie góra
         if success:
             reward += self.success_bonus
-        elif unstable or fallen:
+        elif unstable or fallen or swung:
             reward = FAILURE
-        return self._obs(), reward, bool(success or unstable or fallen), False, {
-            "progress": 0.0 if unstable else progress, "fallen": bool(fallen),
+        return self._obs(), reward, bool(success or unstable or fallen or swung), False, {
+            "progress": 0.0 if unstable else progress, "fallen": bool(fallen), "swung": bool(swung),
             "is_success": bool(success), "shoulder_z": z, "elbows": self.elbows(), "held": self.held,
             "trunk": trunk, "legs": legs, "speed": speed, "phase": self.phase}
 
