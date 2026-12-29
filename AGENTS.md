@@ -150,3 +150,12 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   i wypchnąć do wyprostu (1 kg), ale bez równowagi na górze.
 - **Siła pchania nieskalibrowana:** triceps, pierś i przód barku mają mnożniki z testów ciągnięcia (ok. x1,7-1,8).
   Propozycje testów: french press leżąc, rozpiętki hantlami, wznos przodem.
+
+### Pierwszy trening dipa (2026-12-29, `models/dip_ms700_1kg/`, 1 kg)
+- RunPod RTX 4090, ok. 1,80 $, ok. 2,6 mln kroków z kilkoma poprawkami po drodze (saldo po: 15,93 $).
+- **Od prostych łokci sieć nie zaczyna zejścia** (stoi w podporze). Od ok. 35° zgięcia zalicza całe powtórzenie
+  (w dół, w górę, 0,5 s). `scripts/video_dip.py` zadaje ten pierwszy kawałek ręcznie i podpisuje to na filmie.
+- Po drodze: próg wyprostu był nieosiągalny (barki pod ciężarem siadają o 9 cm, `SAG`); wymóg nóg w pionie usunięty;
+  część prób treningowych startuje w dole lub w trakcie zejścia (`random_start`).
+- Nogi uciekają w przód/tył, a technika wygląda nienaturalnie; nic poza łagodną karą tego nie ogranicza.
+- Do spróbowania: kara za stanie w fazie zejścia rosnąca z czasem albo więcej startów tuż przy wyproście.
