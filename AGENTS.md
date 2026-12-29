@@ -176,3 +176,12 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - **Prawdopodobna przyczyna (z rachunku, niesprawdzona treningiem):** `gamma=0.99` i -1 za krok, więc stanie kosztuje
   w przybliżeniu -100, a nieudana próba -250. Sieci opłaca się nie ruszać. Do sprawdzenia: `FAILURE` ok. -110.
 - Próbowane: granica nóg 60° tylko w treningu (`DIP_LEG_LIMIT=60`); zaliczenia w treningu do 33%, od góry bez zmian.
+
+### Trzeci trening dipa: kara -110, etapy nóg (2026-12-29, `models/dip_ms700_etapy/`): NIE zalicza
+- Kontynuacja od `dip_ms700_zasady/last`, RTX 4090, ok. 1,04 $, ok. 2 mln kroków (saldo po: 13,86 $).
+- Zmiany: `FAILURE=-110`, `LEG_STAGES` (60/50/40/30, próg 50% zaliczeń), `HOLD_SPEED` 0,15 -> 0,5, więcej startów
+  przy górze. Etap nóg nie wyszedł poza 60°; zaliczenia skakały 5-45%.
+- **Od góry nadal nie schodzi** (najwyżej kilkanaście-30° ugięcia). Niższa kara tego nie naprawiła.
+  W połowie treningu (ok. 3,6 mln kroków) z ugięcia 53° robił cały ruch przy nogach do 60°; na końcu już nie.
+- Wniosek: samym RL od zera trzy razy nie wyszło. Następny krok do decyzji: przykładowe zejście i wypchnięcie
+  (jak `--demo` w chin-upie) jako start dla sieci.
