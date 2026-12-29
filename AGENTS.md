@@ -223,3 +223,13 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   nadgarstki 0°, dłoń na boki 3°, balans koniec 0 cm, nogi 21°, tułów do 43°. Zaburzony start 2/20 (otwarta pętla).
 - Sieci z tymi zasadami nie trenowano; modele `models/dip_*` są nieaktualne. `train.py` nie umie jeszcze startu
   od przykładu dla dipa.
+
+### Dip: trening poprawek na RunPodzie NIE pomógł; ciężary robi szukanie (2026-12-29)
+- `train.py --exercise dip --demo demos/dip_ms700_1kg.npy` (poprawki do przykładu, `_stany.npz`): dwie wersje
+  (`models/dip_ms700_przyklad/`: logi a = nagroda z łokci, b = nagroda za śledzenie, mniejsze poprawki). Po 0,65 mln
+  i 0,25 mln kroków sieć nie była lepsza niż sam przykład (próba testowa bez zaburzeń gorsza). Koszt ok. 1,8 $,
+  saldo po: 12,08 $. Wersja b trenowała krótko.
+- **Szukanie drzewem działa dla ciężaru:** `dip_mpc.py --kg N`, 6-7 min na 4 rdzeniach, za darmo. Zaliczone 10, 20,
+  30, 40 kg (`demos/dip_ms700_{10,20,30,40}kg.npy`, film 40 kg). Większych nie sprawdzano. Zaburzony start 1-4/20
+  (otwarta pętla). Film z sieci/innym ciężarem: `video_dip_demo.py ... --kg N [--model ...]`.
+- Siła pchania nadal nieskalibrowana: 40 kg nie jest przewidywaniem dla właściciela.

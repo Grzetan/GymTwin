@@ -1,0 +1,12 @@
+WARNING: Nan, Inf or huge value in QACC at DOF 0. The simulation is unstable. Time = 0.6260.
+
+1 kg | kroki      25008 | 221 kroków/s | zaliczone 19.0% | postęp śr. 0.408 test 0.176 (cel 1.00) tułów 13° nogi 30°
+1 kg | kroki      50000 | 246 kroków/s | zaliczone 20.0% | postęp śr. 0.534 test 0.5 (cel 1.00) tułów 40° nogi 18°
+1 kg | kroki      75008 | 256 kroków/s | zaliczone 25.0% | postęp śr. 0.578 test 0.349 (cel 1.00) tułów 56° nogi 22°
+1 kg | kroki     100000 | 260 kroków/s | zaliczone 20.0% | postęp śr. 0.487 test 0.352 (cel 1.00) tułów 42° nogi 31°
+1 kg | kroki     125008 | 264 kroków/s | zaliczone 20.5% | postęp śr. 0.377 test 0.122 (cel 1.00) tułów 39° nogi 31°
+1 kg | kroki     150000 | 266 kroków/s | zaliczone 25.0% | postęp śr. 0.546 test 0.239 (cel 1.00) tułów 27° nogi 31°
+1 kg | kroki     175008 | 268 kroków/s | zaliczone 33.0% | postęp śr. 0.43 test 0.093 (cel 1.00) tułów 47° nogi 30°
+1 kg | kroki     200000 | 270 kroków/s | zaliczone 32.0% | postęp śr. 0.472 test 0.124 (cel 1.00) tułów 17° nogi 31°
+1 kg | kroki     225008 | 271 kroków/s | zaliczone 28.0% | postęp śr. 0.484 test 0.136 (cel 1.00) tułów 18° nogi 30°
+1 kg | kroki     250000 | 271 kroków/s | zaliczone 28.5% | postęp śr. 0.42 test 0.049 (cel 1.00) tułów 62° nogi 30°

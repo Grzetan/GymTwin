@@ -34,9 +34,9 @@ def start():
     return np.array([np.log(s / lo) / np.log(hi / lo) if log else (s - lo) / (hi - lo) for lo, hi, s, log in SPACE.values()])
 
 
-def setup():
+def setup(kg=1.0):
     global env, push_groups
-    env = DipEnv()
+    env = DipEnv(ankle_kg=kg)
     env.reset(seed=0)
     env._reset_data(noise=0.0)
     push_groups = np.unique(env.group[env.tense])
@@ -133,13 +133,14 @@ if __name__ == "__main__":
     parser.add_argument("--layers", type=int, default=80)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", default="runs/dip_mpc")
+    parser.add_argument("--kg", type=float, default=1.0, help="ciężar przy kostkach")
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(args.seed)
-    setup()
+    setup(args.kg)
     push = list(SPACE).index("push")
-    with Pool(args.workers, initializer=setup) as pool:
+    with Pool(args.workers, initializer=setup, initargs=(args.kg,)) as pool:
         beam, began, deepest = [(0.0, save(), start(), [])], time.time(), None
         for layer in range(args.layers):
             jobs, parents = [], []
