@@ -213,3 +213,13 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   Zaburzony start 2/20. W połowie drogi w górę dłoń nadal przetacza się do ok. 60° (nadgarstek na granicy zakresu).
 - W tym ruchu nadgarstek przez 72% czasu leży na granicy zakresu, przedramię -17..+18° od pionu. Propozycja (czeka na
   właściciela): zablokować nadgarstki; przedramienia NIE przyspawać (dałoby dowolny moment w łokciu, jak "ściana").
+
+## Dip: zablokowane nadgarstki i głębsze zejście (2026-12-29, decyzja właściciela; obowiązuje)
+- Zasady: dół = **staw barkowy na wysokości łokcia lub niżej** (środki stawów, obie strony; nie kąt łokcia), góra = łokcie
+  < 5° przez 0,5 s z balansem, nogi <= 30°. `flexion_*` i `deviation_*` zablokowane na 0.
+- Przy prostym nadgarstku dłoń buja się na poręczy z przedramieniem (do ok. 20°): chwyt stawia opór względem
+  ułożenia zależnego od ugięcia łokci (`grip_target`), limit 25 Nm. Na boki dłoń się nie przetacza (`GRIP_ROLL` 60 Nm).
+- `demos/dip_ms700_1kg.{npy,mp4}` (z `dip_mpc.py`, ok. 5 min szukania): 2,26 s, bark 0,5 cm poniżej łokcia, łokcie 101°,
+  nadgarstki 0°, dłoń na boki 3°, balans koniec 0 cm, nogi 21°, tułów do 43°. Zaburzony start 2/20 (otwarta pętla).
+- Sieci z tymi zasadami nie trenowano; modele `models/dip_*` są nieaktualne. `train.py` nie umie jeszcze startu
+  od przykładu dla dipa.

@@ -1,7 +1,6 @@
 """Dip na poręczach na MS-Human-700: start w podporze na górze, zejście do głębokości, wyjście i utrzymanie wyprostu.
 
-Chwyt neutralny, dłonie przyczepione do poręczy (nie może się zsunąć, ale może się obracać wokół poręczy),
-nogi wolne (steruje nimi sieć), ciężar przy kostkach. Mięsień zębaty wyłączony jak w chin-upie: tu przez sprzężoną
+Chwyt neutralny, dłonie przyczepione do poręczy, nadgarstki zablokowane prosto (decyzja właściciela), nogi wolne (steruje nimi sieć), ciężar przy kostkach. Mięsień zębaty wyłączony jak w chin-upie: tu przez sprzężoną
 łopatkę sam dawałby ok. 60% pracy wypchnięcia. Siła mięśni pchających NIE jest skalibrowana (calibration/README.md).
 """
 import gymnasium as gym
@@ -16,7 +15,7 @@ HEIGHT_BARS = 1.6      # wysokość osi poręczy [m]
 WIDTH = 0.28           # połowa rozstawu poręczy [m] (środki 56 cm od siebie)
 RADIUS = 0.022
 DEPTH = 0.02           # poza "dół" (kinematyka): środek barku tyle poniżej łokcia [m]
-BEND = 90.0            # zaliczony dół: oba łokcie zgięte bardziej niż tyle [stopnie]
+BEND = 105.0           # zgięcie łokci w okolicy dołu, tylko do nagrody; dół liczy się z wysokości barków (deep)
 LOCKOUT = 5.0          # zaliczona góra: zgięcie obu łokci poniżej tyle [stopnie]
 HOLD = 25              # przez tyle kroków z rzędu (0,5 s)
 LEG_LIMIT = 30.0       # nogi dalej od pionu kończą próbę jako niezaliczoną [stopnie]
@@ -31,9 +30,10 @@ LEG_STAGES = ((60.0, 0.25), (50.0, 0.5), (40.0, 0.75), (LEG_LIMIT, 1.0))
 # i środek nacisku najwyżej ok. 5 cm od środka chwytu. Bez limitu ciało "opierało się o niewidzialną ścianę" (250 Nm).
 GRIP_TORQUE = 25.0     # [Nm] na dłoń, wokół osi poprzecznej (przechył w przód i w tył)
 GRIP_YAW = 15.0        # [Nm] na dłoń, wokół pionu
-GRIP_ROLL = 10.0       # [Nm] na dłoń, wokół osi poręczy (tarcie zaciśniętej dłoni)
+GRIP_ROLL = 60.0       # [Nm] na dłoń, wokół osi poręczy: dłoń się nie przetacza na boki
 GRIP_STIFF = 200.0     # [Nm/rad]
 GRIP_DAMP = 2.0        # [Nm s/rad]
+ROLL_STIFF, ROLL_DAMP = 600.0, 6.0  # sztywniej wokół osi poręczy (nie pomaga w balansie przód-tył)
 BALANCE = 0.08         # góra się liczy, gdy środek ciężkości jest w poziomie najwyżej tyle od chwytu [m]
 HOLD_SPEED = 0.5       # i przy prędkości środka ciężkości poniżej [m/s]; lekkie kołysanie nóg jest w porządku
 # W podporze człowiek jest już napięty; bez tego ciało opada, zanim mięśnie się włączą (100 ms).
@@ -74,10 +74,15 @@ def build_dip_model(ankle_kg=1.0, strength=None):
                                      ("plate_hub", radius * 0.3, 0.022, [0.55, 0.56, 0.6, 1])):
             spec.body("tibia_r").add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[r, half, 0],
                                           pos=plate[0], zaxis=plate[1], mass=0, contype=0, conaffinity=0, rgba=color)
+    for side in ("r", "l"):  # nadgarstki prosto
+        for joint in ("flexion", "deviation"):
+            spec.add_equality(name=f"lock_{joint}_{side}", type=mujoco.mjtEq.mjEQ_JOINT, objtype=mujoco.mjtObj.mjOBJ_JOINT,
+                              name1=f"{joint}_{side}", data=np.r_[0.0, np.zeros(10)], solref=[0.004, 1],
+                              solimp=[0.99, 0.999, 0.001, 0.5, 2])
     return finish_model(spec, strength, lock_legs=False), hands
 
 
-def solve_pose(model, hands, bottom, like=None, depth=None):
+def solve_pose(model, hands, bottom, like=None, depth=None, bend_to=None):
     """Poza z kinematyki: dłonie na poręczach, środek ciężkości nad chwytem; dół albo wyprost.
 
     like: poza, której skręt ramienia i przedramienia trzymać (przy prostym łokciu są dla dłoni zamienne)."""
@@ -86,6 +91,8 @@ def solve_pose(model, hands, bottom, like=None, depth=None):
     lo = np.array([model.jnt_range[r][0] for r, _ in ids])
     hi = np.array([model.jnt_range[r][1] for r, _ in ids])
     elbow = ARM.index("elbow_flexion")
+    for joint in ("flexion", "deviation"):  # zablokowane
+        lo[ARM.index(joint)], hi[ARM.index(joint)] = -0.005, 0.005
     root = [model.jnt_qposadr[model.joint(n).id] for n in ("pelvis_tx", "pelvis_ty", "pelvis_tilt")]
     lean_target = np.radians(25.0 if bottom else 8.0)  # tułów pochylony w przód
     if depth is not None:  # poza pośrednia: część drogi od podporu (0) do dołu (1), łokieć zadany
@@ -122,7 +129,7 @@ def solve_pose(model, hands, bottom, like=None, depth=None):
         res.append(8 * data.subtree_com[model.body("pelvis").id][0])
         res.append(3 * (abs(bend[1]) - WIDTH - 0.02))  # łokcie nie rozjeżdżają się na boki
         if depth is not None:
-            res.append(6 * (v[3 + elbow] - np.radians(3 + 107 * depth)))
+            res.append(6 * (v[3 + elbow] - np.radians(3 + (bend_to - 3) * depth)))
         elif bottom:
             res.append(20 * (shoulder[2] - (bend[2] - DEPTH)))
         else:
@@ -130,9 +137,11 @@ def solve_pose(model, hands, bottom, like=None, depth=None):
         res += list(0.02 * v[3:-1])
         legs = data.body("pelvis").xpos - (data.body("calcn_r").xpos + data.body("calcn_l").xpos) / 2
         res.append(4 * np.arctan2(legs[0], legs[2]))  # nogi wiszą pionowo (zgięcie w biodrach)
-        if depth is not None:  # dłoń na poręczy się nie obraca: to samo ułożenie co w podporze
+        if depth is not None:  # dłoń nie przetacza się ani nie skręca; lekko pochylić w przód i w tył może
             for hand in ("hand_r", "hand_l"):
-                res += list(6 * (data.body(hand).xmat - like.body(hand).xmat))
+                error = data.body(hand).xmat.reshape(3, 3) @ like.body(hand).xmat.reshape(3, 3).T
+                angle = 0.5 * np.array([error[2, 1] - error[1, 2], error[0, 2] - error[2, 0], error[1, 0] - error[0, 1]])
+                res += list(angle * [6.0, 1.0, 6.0])
         if like is not None and depth is None:
             for name in ("shoulder_rot", "pro_sup"):
                 res.append(1.5 * (v[3 + ARM.index(name)] - like.qpos[model.joint(name + "_r").qposadr[0]]))
@@ -171,8 +180,8 @@ def attach_hands(model, data):
 class DipEnv(ChinUpEnv):
     """Akcje jak w chin-upie (grupy mięśni, lewa = prawa, 50 Hz).
 
-    Powtórzenie ma dwie fazy: 0 = zejście (aż oba łokcie zegną się ponad 90°), 1 = wyjście do wyprostu (< 5°).
-    Zaliczenie liczy się z kątów łokci, nie z wysokości. Nogi ponad 30° od pionu kończą próbę.
+    Powtórzenie ma dwie fazy: 0 = zejście (aż oba barki będą nie wyżej niż łokcie), 1 = wyjście do wyprostu
+    (łokcie < 5°). Nogi ponad 30° od pionu kończą próbę.
     Szybkie zejście jest w porządku (decyzje właściciela), przewrócenie też kończy próbę.
     Nagroda: co krok postęp - 1, gdzie postęp to 0..0,5 w zejściu i 0,5..1 w wyjściu; +10 za utrzymany wyprost.
     """
@@ -190,13 +199,24 @@ class DipEnv(ChinUpEnv):
         self.top_qpos, self.top_z = top.qpos.copy(), float(self._shoulder_z(top))
         self.bottom_qpos, self.bottom_z = bottom.qpos.copy(), float(self._shoulder_z(bottom))
         attach_hands(self.model, top)
+        self.top_gap = float(top.body("humerus_r").xpos[2] - top.body("ulna_r").xpos[2])
         self.grip_rest = {h: top.body(h).xmat.reshape(3, 3).copy() for h in ("hand_r", "hand_l")}
         self.start_qpos = self.top_qpos
         self.waypoints = [self.top_qpos]
         previous = top
+        bend_to = float(np.degrees(bottom.qpos[self.model.joint("elbow_flexion_r").qposadr[0]]))
         for depth in np.linspace(0, 1, 9)[1:]:
-            previous = solve_pose(self.model, hands, bottom=True, like=top, depth=float(depth))
+            previous = solve_pose(self.model, hands, bottom=True, like=top, depth=float(depth), bend_to=bend_to)
             self.waypoints.append(previous.qpos.copy())
+        self.bottom_bend = bend_to
+        # przy prostych nadgarstkach dłoń lekko buja się na poręczy razem z przedramieniem: to jej naturalne ułożenie
+        data = mujoco.MjData(self.model)
+        self.grip_path = []
+        for q in self.waypoints:
+            data.qpos[:] = q
+            mujoco.mj_forward(self.model, data)
+            turn = data.body("hand_r").xmat.reshape(3, 3) @ self.grip_rest["hand_r"].T
+            self.grip_path.append((q[self.model.joint("elbow_flexion_r").qposadr[0]], np.arctan2(turn[0, 2] - turn[2, 0], turn[0, 0] + turn[2, 2])))
         self.bottom_z = float(self._shoulder_z(previous))
         self.data = mujoco.MjData(self.model)
         self.render_mode, self._renderer = render_mode, None
@@ -228,15 +248,22 @@ class DipEnv(ChinUpEnv):
         self._reset_data(noise=0.01)
         return self._obs(), {}
 
+    def grip_target(self, hand):
+        """Ułożenie dłoni, od którego chwyt stawia opór: zależy od ugięcia łokci (tabela z póz pośrednich)."""
+        bend = np.radians(np.mean(self.elbows()))
+        pitch = np.interp(bend, *zip(*self.grip_path))
+        c, s = np.cos(pitch), np.sin(pitch)
+        return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]) @ self.grip_rest[hand]
+
     def grip_torques(self):
         """Moment, którym poręcz (przez zaciśniętą dłoń) przeciwstawia się obrotowi dłoni; z limitem."""
         d, velocity = self.data, np.zeros(6)
-        for hand, rest in self.grip_rest.items():
+        for hand in self.grip_rest:
             body = self.model.body(hand).id
-            error = d.xmat[body].reshape(3, 3) @ rest.T  # obrót od ułożenia przy chwycie
+            error = d.xmat[body].reshape(3, 3) @ self.grip_target(hand).T  # obrót od naturalnego ułożenia
             angle = 0.5 * np.array([error[2, 1] - error[1, 2], error[0, 2] - error[2, 0], error[1, 0] - error[0, 1]])
             mujoco.mj_objectVelocity(self.model, d, mujoco.mjtObj.mjOBJ_BODY, body, velocity, 0)
-            torque = -GRIP_STIFF * angle - GRIP_DAMP * velocity[:3]
+            torque = -np.array([ROLL_STIFF, GRIP_STIFF, GRIP_STIFF]) * angle - np.array([ROLL_DAMP, GRIP_DAMP, GRIP_DAMP]) * velocity[:3]
             d.xfrc_applied[body, 3] = np.clip(torque[0], -GRIP_ROLL, GRIP_ROLL)
             d.xfrc_applied[body, 4] = np.clip(torque[1], -GRIP_TORQUE, GRIP_TORQUE)
             d.xfrc_applied[body, 5] = np.clip(torque[2], -GRIP_YAW, GRIP_YAW)
@@ -248,9 +275,13 @@ class DipEnv(ChinUpEnv):
     def set_legs(self, limit, weight):
         self.leg_limit, self.leg_weight = limit, weight
 
+    def gap(self):
+        """O ile staw barkowy jest wyżej niż łokieć, z gorszej strony [m]."""
+        return max(float(self.data.body("humerus" + s).xpos[2] - self.data.body("ulna" + s).xpos[2]) for s in ("_r", "_l"))
+
     def deep(self):
-        """Czy oba łokcie są zgięte ponad BEND."""
-        return min(self.elbows()) > BEND
+        """Dół: oba stawy barkowe na wysokości łokci lub niżej."""
+        return self.gap() <= 0
 
     def _reset_data(self, noise):
         self.held, self.tilt_worst, self.phase = 0, 0.0, 0

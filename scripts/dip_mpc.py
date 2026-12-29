@@ -14,7 +14,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dip_demo
-from gym_sim.dip_env import BEND, DipEnv
+from gym_sim.dip_env import DipEnv
 
 # nazwa: (dół, góra, start, skala logarytmiczna)
 SPACE = {"ahead": (0.02, 0.6, 0.2, False), "kp": (30, 600, 120, True), "weight": (0.3, 10, 3.0, True),
@@ -74,7 +74,7 @@ def drive(p, steps, record=None):
     for step in range(steps):
         way = -1.0 if env.phase else 1.0
         before = float(np.mean(env.elbows()))
-        now = float(np.clip(before / 110, 0, 1))
+        now = float(np.clip(before / env.bottom_bend, 0, 1))
         new = float(np.clip(now + way * p["ahead"], 0, 1))
         action = control.action(path(new), (path(new) - path(now)) * 2)
         if env.phase and max(env.elbows()) > 20:  # wypychanie: mięśnie pchające co najmniej na poziomie push
@@ -88,7 +88,7 @@ def drive(p, steps, record=None):
         if env.phase:  # w górę: im bliżej prostych rąk, tym lepiej; na górze spokój
             cost += max(info["elbows"]) / 25
         else:
-            cost += (BEND + 6 - min(info["elbows"])) / 60
+            cost += max(env.gap() + 0.02, 0) * 8  # do głębokości: barki na wysokość łokci
         if done:
             if not info["is_success"]:
                 cost += 500 + 20 * (steps - step)
@@ -114,7 +114,8 @@ def grow(job):
     if info["fallen"] or info["swung"] or (len(actions) < STEP and not info["is_success"]):
         return None
     low, high = min(info["elbows"]), max(info["elbows"])
-    progress = 1 + max(96 - high, 0) / 96 + info["held"] / 25 if env.phase else min(low, 96) / 96
+    progress = (1 + max(env.bottom_bend - high, 0) / env.bottom_bend + info["held"] / 25 if env.phase
+                else float(np.clip(1 - env.gap() / env.top_gap, 0, 1)))
     bend_speed = sum(float(env.data.qvel[env.model.joint("elbow_flexion" + x).dofadr[0]]) ** 2 for x in ("_r", "_l")) / 2
     cost = (-10 * progress + 0.3 * (env.balance() / 0.04) ** 2 + max(info["trunk"] - 30, 0) / 8
             + max(info["legs"] - 18, 0) / 4 + info["speed"] ** 2 + 0.15 * bend_speed)

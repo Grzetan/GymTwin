@@ -12,7 +12,7 @@ import numpy as np
 from scipy.optimize import lsq_linear
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gym_sim.dip_env import GRIP_ROLL, GRIP_TORQUE, GRIP_YAW, DipEnv
+from gym_sim.dip_env import GRIP_DAMP, GRIP_ROLL, GRIP_STIFF, GRIP_TORQUE, GRIP_YAW, ROLL_DAMP, ROLL_STIFF, DipEnv
 
 ROOT = ("pelvis_tx", "pelvis_ty", "pelvis_tz", "pelvis_tilt", "pelvis_list", "pelvis_rotation")
 
@@ -54,17 +54,23 @@ class Controller:
         np.add.at(torque.T, env.group, moment * gain[:, None])
         passive = d.qfrc_passive - d.qfrc_bias + moment.T @ bias
         # dłoń na poręczy: moment od chwytu (z limitem) jest tym, czym sterownik może dociskać; dłoń ma się nie obracać
+        # moment na granicy limitu jest już znany (tak go liczy symulacja), więc nie jest niewiadomą i dłoń może się obracać
         G, held, limit, jacr = [], [], [], np.zeros((3, m.nv))
         velocity = np.zeros(6)
-        for hand, rest in env.grip_rest.items():
+        for hand in env.grip_rest:
             body = m.body(hand).id
             mujoco.mj_jacBody(m, d, None, jacr, body)
-            error = d.xmat[body].reshape(3, 3) @ rest.T
+            error = d.xmat[body].reshape(3, 3) @ env.grip_target(hand).T
             angle = 0.5 * np.array([error[2, 1] - error[1, 2], error[0, 2] - error[2, 0], error[1, 0] - error[0, 1]])
             mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, body, velocity, 0)
-            for axis, top in ((0, GRIP_ROLL), (1, GRIP_TORQUE), (2, GRIP_YAW)):
-                G.append(jacr[axis].copy())
-                held.append(-200 * angle[axis] - 28 * velocity[axis])
+            for axis, top, stiff, damp in ((0, GRIP_ROLL, ROLL_STIFF, ROLL_DAMP), (1, GRIP_TORQUE, GRIP_STIFF, GRIP_DAMP),
+                                           (2, GRIP_YAW, GRIP_STIFF, GRIP_DAMP)):
+                now_torque = -stiff * angle[axis] - damp * velocity[axis]
+                free = abs(now_torque) < top
+                if not free:
+                    passive = passive + jacr[axis] * np.sign(now_torque) * top
+                G.append(jacr[axis] * free)
+                held.append(free * (-200 * angle[axis] - 28 * velocity[axis]))
                 limit.append(top)
         G, held, limit = np.array(G), np.array(held), np.array(limit)
         pelvis = m.body("pelvis").id
