@@ -208,7 +208,8 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 ### Dip: szukanie drzewem (2026-12-29, `scripts/dip_mpc.py`)
 - `dip_mpc.py` (wiele częściowych ruchów naraz, co 0,1 s różne ustawienia sterownika) znalazł pełne powtórzenie w ok.
   6 min: `demos/dip_ms700_1kg.{npy,mp4}` (2,06 s, balans -6..+4 cm, koniec +0,3 cm). Z zaburzonym startem 0/20.
-- **Ten ruch jest sprzed `GRIP_ROLL`** (dłonie przetaczały się na poręczy do 69°); z obecnym kodem może nie zaliczać.
-  Dodany opór `GRIP_ROLL` 10 Nm, szukanie z nim trwa (`runs/dip_mpc2`).
+- Po dodaniu `GRIP_ROLL` 10 Nm (dłonie przetaczały się na poręczy) szukanie znalazło nowy ruch w ok. 5 min; to on jest
+  w `demos/dip_ms700_1kg.{npy,mp4}`: 1,84 s, łokcie 91°, balans -6..0 cm, koniec 0 cm, nogi 19°, tułów do 32°.
+  Zaburzony start 2/20. W połowie drogi w górę dłoń nadal przetacza się do ok. 60° (nadgarstek na granicy zakresu).
 - W tym ruchu nadgarstek przez 72% czasu leży na granicy zakresu, przedramię -17..+18° od pionu. Propozycja (czeka na
   właściciela): zablokować nadgarstki; przedramienia NIE przyspawać (dałoby dowolny moment w łokciu, jak "ściana").
