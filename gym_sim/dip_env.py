@@ -27,7 +27,7 @@ FALL_DROP = 0.15       # [m]
 FAILURE = -110.0
 # Trening zaostrza nogi etapami: (granica [stopnie], waga kary). Sprawdzian i film: ostatni etap.
 LEG_STAGES = ((60.0, 0.25), (50.0, 0.5), (40.0, 0.75), (LEG_LIMIT, 1.0))
-HOLD_SPEED = 0.15      # i przy prędkości środka ciężkości poniżej [m/s]
+HOLD_SPEED = 0.5       # i przy prędkości środka ciężkości poniżej [m/s]; lekkie kołysanie nóg jest w porządku
 # W podporze człowiek jest już napięty; bez tego ciało opada, zanim mięśnie się włączą (100 ms).
 TENSE = ("TRIlong", "TRIlat", "TRImed", "PECM1", "PECM2", "PECM3", "DELT1", "CORB", "LD", "trap", "FCR", "FCU")
 TENSE_LEVEL = 0.5
@@ -210,10 +210,12 @@ class DipEnv(ChinUpEnv):
         self._start = None
         if self.random_start:
             pick = self.np_random.random()
-            if pick < 0.15:
+            if pick < 0.10:
                 self._start = len(self.waypoints) - 1              # na dole: tylko wypchnąć
+            elif pick < 0.30:
+                self._start = int(self.np_random.integers(3, 6))
             elif pick < 0.65:
-                self._start = int(self.np_random.integers(1, 6))   # blisko góry: tu najtrudniej zacząć schodzić
+                self._start = int(self.np_random.integers(1, 3))   # tuż przy górze: tu jeszcze nie rusza
         self._reset_data(noise=0.01)
         return self._obs(), {}
 
