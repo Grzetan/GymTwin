@@ -17,6 +17,7 @@ from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import SubprocVecEnv, VecNormalize
 
 from gym_sim.chinup_env import TARGET, ChinUpEnv
+from gym_sim.dip_env import DipEnv
 from feasibility import plan
 
 
@@ -82,7 +83,10 @@ class Progress(BaseCallback):
         self.next = self.num_timesteps + self.every
         self.start, self.first = time.time(), self.num_timesteps
         self.advance = False
-        self.eval_env = ChinUpEnv(knee_kg=self.args.knee_kg, strength=self.args.strength, upright=not self.args.free_style, target=self.args.target)
+        if self.args.exercise == "dip":
+            self.eval_env = DipEnv(ankle_kg=self.args.knee_kg, strength=self.args.strength)
+        else:
+            self.eval_env = ChinUpEnv(knee_kg=self.args.knee_kg, strength=self.args.strength, upright=not self.args.free_style, target=self.args.target)
         csv = self.out / "progress.csv"
         if not csv.exists():
             csv.write_text("kroki,kroki_na_s,zaliczone_proc,broda_srednia,broda_test,zaliczone_test,tulow_max_st,nogi_max_st,ciezar_kg,lokcie_cm\n")
@@ -90,16 +94,16 @@ class Progress(BaseCallback):
             self.best = float((self.out / "best_height.txt").read_text())
 
     def evaluate(self):
-        """Jedna próba bez losowości: najwyższa broda i czy zaliczona."""
+        """Jedna próba bez losowości: najlepszy wynik (chin-up: broda [m], dip: postęp 0..1) i czy zaliczona."""
         env = self.eval_env
         env.reset(seed=0)
         env._reset_data(noise=0.0)
-        obs, highest = env._obs(), env.hang_chin_z
+        obs, highest = env._obs(), 0.0 if self.args.exercise == "dip" else env.hang_chin_z
         self.tilt = [0.0, 0.0]
-        for _ in range(250):
+        for _ in range(400 if self.args.exercise == "dip" else 250):
             action, _ = self.model.predict(self.training_env.normalize_obs(obs), deterministic=True)
             obs, _, done, _, info = env.step(action)
-            highest = max(highest, info["chin_z"])
+            highest = max(highest, info.get("progress", info.get("chin_z")))
             self.tilt = [max(self.tilt[0], info["trunk"]), max(self.tilt[1], info["legs"])]
             if done:
                 break
@@ -117,11 +121,12 @@ class Progress(BaseCallback):
             self.episodes = self.episodes[-200:]
             row = (self.num_timesteps, round((self.num_timesteps - self.first) / (time.time() - self.start)),
                    round(100 * np.mean([s for s, _ in recent]), 1), round(float(np.mean([h for _, h in recent])), 3),
-                   round(height, 3), int(success), round(tilt[0]), round(tilt[1]), self.args.knee_kg, round(self.eval_env.elbow_worst * 100))
+                   round(height, 3), int(success), round(tilt[0]), round(tilt[1]), self.args.knee_kg, round(getattr(self.eval_env, "elbow_worst", 0) * 100))
             with open(self.out / "progress.csv", "a") as f:
                 f.write(",".join(map(str, row)) + "\n")
-            print(f"{self.args.knee_kg:g} kg | kroki {row[0]:>10} | {row[1]} kroków/s | zaliczone {row[2]}% | broda śr. {row[3]} test {row[4]} "
-                  f"(cel {self.args.target:.2f}) tułów {row[6]}° nogi {row[7]}°{' ZALICZONE' if success else ''}", flush=True)
+            name, goal = ("postęp", 1.0) if self.args.exercise == "dip" else ("broda", self.args.target)
+            print(f"{self.args.knee_kg:g} kg | kroki {row[0]:>10} | {row[1]} kroków/s | zaliczone {row[2]}% | {name} śr. {row[3]} test {row[4]} "
+                  f"(cel {goal:.2f}) tułów {row[6]}° nogi {row[7]}°{' ZALICZONE' if success else ''}", flush=True)
             save(self.model, self.out, "last")
             # zaliczone próby są równe wysokością, więc nowsza zastępuje starszą
             score = height + (10 if success else 0)
@@ -150,14 +155,17 @@ class TrackHeight(__import__("gymnasium").Wrapper):
 
     def step(self, action):
         obs, reward, done, truncated, info = self.env.step(action)
-        self.highest = max(self.highest, info["chin_z"])
+        self.highest = max(self.highest, info.get("progress", info.get("chin_z")))
         info["chin_max"] = self.highest
         return obs, reward, done, truncated, info
 
 
-def make_env(strength, knee_kg, upright, target=TARGET):
+def make_env(strength, knee_kg, upright, target=TARGET, exercise="chinup"):
     import gymnasium as gym
     import gym_sim.chinup_env  # noqa: F401  (rejestruje środowisko w procesie potomnym)
+    import gym_sim.dip_env  # noqa: F401
+    if exercise == "dip":
+        return TrackHeight(gym.make("GymSimDip-v0", strength=strength, ankle_kg=knee_kg))
     return TrackHeight(gym.make("GymSimChinUp-v0", strength=strength, knee_kg=knee_kg, upright=upright, target=target))
 
 
@@ -168,6 +176,7 @@ def save(model, out, name):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--exercise", choices=("chinup", "dip"), default="chinup", help="dip: --knee-kg i --ladder to ciężar przy kostkach")
     parser.add_argument("--out", default="runs/chinup")
     parser.add_argument("--resume", help="katalog poprzedniego treningu (kontynuacja w tym samym miejscu)")
     parser.add_argument("--steps", type=int, default=20_000_000)
@@ -195,7 +204,8 @@ if __name__ == "__main__":
     def vec_env():
         (out / "knee_kg.txt").write_text(str(args.knee_kg))
         return make_vec_env(make_env, args.envs, seed=0, vec_env_cls=SubprocVecEnv, monitor_kwargs={"info_keywords": ()},
-                            env_kwargs={"strength": args.strength, "knee_kg": args.knee_kg, "upright": not args.free_style, "target": args.target})
+                            env_kwargs={"strength": args.strength, "knee_kg": args.knee_kg, "upright": not args.free_style, "target": args.target,
+                                        "exercise": args.exercise})
 
     env = vec_env()
     updates = max(1, args.envs // 8)

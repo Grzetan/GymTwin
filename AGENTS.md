@@ -143,9 +143,10 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 
 ## Dip z obciążeniem: sam setup (2026-12-28, `gym_sim/dip_env.py`, `GymSimDip-v0`)
 - Poręcze 56 cm, chwyt neutralny, ciężar przy kostkach. Decyzja właściciela: pełne powtórzenie (start w podporze,
-  zejście aż barki nie wyżej niż łokcie, wyjście, łokcie <= 12° przez 1 s) i **nogi wolne** (`docs/dip_setup.png`).
+  zejście aż barki nie wyżej niż łokcie, wyjście, łokcie <= 12° przez 0,5 s) i **nogi wolne** (`docs/dip_setup.png`).
 - Zębaty wyłączony: w dipie przez sprzężoną łopatkę sam dawałby ok. 174 J z ok. 289 J potrzebnych na wypchnięcie.
-- **Nie trenowano**, `train.py` i `video.py` obsługują na razie tylko chin-up. Na sztywnych pobudzeniach da się zejść
+- Trening: `train.py --exercise dip`, film: `video.py <kat> --exercise dip`. Decyzje właściciela: 0,5 s na górze, szybkie
+  zejście OK, przewrócenie kończy próbę (-250). Na sztywnych pobudzeniach da się zejść
   i wypchnąć do wyprostu (1 kg), ale bez równowagi na górze.
 - **Siła pchania nieskalibrowana:** triceps, pierś i przód barku mają mnożniki z testów ciągnięcia (ok. x1,7-1,8).
   Propozycje testów: french press leżąc, rozpiętki hantlami, wznos przodem.

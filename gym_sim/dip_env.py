@@ -17,7 +17,10 @@ WIDTH = 0.28           # połowa rozstawu poręczy [m] (środki 56 cm od siebie)
 RADIUS = 0.022
 DEPTH = 0.02           # poza "dół": środek barku tyle poniżej łokcia [m]; zaliczona głębokość: bark nie wyżej niż łokieć
 LOCKOUT = 12.0         # zaliczona góra: zgięcie obu łokci najwyżej tyle [stopnie]
-HOLD = 50              # przez tyle kroków z rzędu (1 s)
+HOLD = 25              # przez tyle kroków z rzędu (0,5 s)
+FALL_TRUNK = 60.0      # przewrócenie: tułów dalej od pionu [stopnie] albo barki dużo poniżej głębokości
+FALL_DROP = 0.15       # [m]
+FAILURE = -250.0       # koniec próby po przewróceniu albo rozsypaniu fizyki: więcej niż zdyskontowany koszt całej próby
 HOLD_SPEED = 0.15      # i przy prędkości środka ciężkości poniżej [m/s]
 # W podporze człowiek jest już napięty; bez tego ciało opada, zanim mięśnie się włączą (100 ms).
 TENSE = ("TRIlong", "TRIlat", "TRImed", "PECM1", "PECM2", "PECM3", "DELT1", "CORB", "LD", "trap", "FCR", "FCU")
@@ -141,6 +144,7 @@ class DipEnv(ChinUpEnv):
     """Akcje jak w chin-upie (grupy mięśni, lewa = prawa, 50 Hz).
 
     Powtórzenie ma dwie fazy: 0 = zejście (aż oba barki będą nie wyżej niż łokcie), 1 = wyjście do wyprostu.
+    Szybkie zejście jest w porządku (decyzja właściciela), przewrócenie kończy próbę.
     Nagroda: co krok postęp - 1, gdzie postęp to 0..0,5 w zejściu i 0,5..1 w wyjściu; +10 za utrzymany wyprost.
     """
 
@@ -204,7 +208,8 @@ class DipEnv(ChinUpEnv):
             self.phase = 1
         locked = not unstable and self.phase == 1 and max(self.elbows()) <= LOCKOUT and z > self.top_z - 0.08
         self.held = self.held + 1 if locked and speed < HOLD_SPEED else 0
-        success = self.held >= HOLD and self.tilt_worst <= UPRIGHT_LIMIT
+        fallen = not unstable and (trunk > FALL_TRUNK or z < self.bottom_z - FALL_DROP)
+        success = not fallen and self.held >= HOLD and self.tilt_worst <= UPRIGHT_LIMIT
         height = float(np.clip((z - self.bottom_z) / (self.top_z - self.bottom_z), 0, 1))
         progress = 0.5 + 0.5 * height if self.phase else 0.5 * (1 - height)
         reward = progress - 1.0
@@ -213,9 +218,10 @@ class DipEnv(ChinUpEnv):
             reward -= 0.1  # góra bez wyprostu to jeszcze nie góra
         if success:
             reward += self.success_bonus
-        elif unstable:
-            reward = -500.0
-        return self._obs(), reward, bool(success or unstable), False, {
+        elif unstable or fallen:
+            reward = FAILURE
+        return self._obs(), reward, bool(success or unstable or fallen), False, {
+            "progress": 0.0 if unstable else progress, "fallen": bool(fallen),
             "is_success": bool(success), "shoulder_z": z, "elbows": self.elbows(), "held": self.held,
             "trunk": trunk, "legs": legs, "speed": speed, "phase": self.phase}
 
