@@ -9,7 +9,7 @@ import mujoco
 import numpy as np
 from scipy.optimize import least_squares
 
-from gym_sim.chinup_env import MAX_SPEED, UPRIGHT_LIMIT, ChinUpEnv, muscle_groups
+from gym_sim.chinup_env import MAX_SPEED, ChinUpEnv, muscle_groups
 from gym_sim.ms700 import ARM, XML, add_grips, add_load, couplings, finish_model, load_spec, muscle_ids
 
 HEIGHT_BARS = 1.6      # wysokość osi poręczy [m]
@@ -242,11 +242,11 @@ class DipEnv(ChinUpEnv):
         locked = not unstable and self.phase == 1 and max(self.elbows()) <= LOCKOUT and z > self.top_z - 0.08
         self.held = self.held + 1 if locked and speed < HOLD_SPEED else 0
         fallen = not unstable and (trunk > FALL_TRUNK or z < self.bottom_z - FALL_DROP)
-        success = not fallen and self.held >= HOLD and self.tilt_worst <= UPRIGHT_LIMIT
+        success = not fallen and self.held >= HOLD  # nogi wolne, więc nie wymagamy od nich pionu
         height = float(np.clip((z - self.bottom_z) / (self.top_z - self.bottom_z), 0, 1))
         progress = 0.5 + 0.5 * height if self.phase else 0.5 * (1 - height)
         reward = progress - 1.0
-        reward -= max(trunk - 30, 0) / 30 + max(legs - 40, 0) / 30
+        reward -= max(trunk - 30, 0) / 30 + max(legs - 60, 0) / 60
         if self.phase and not locked:
             reward -= 0.1  # góra bez wyprostu to jeszcze nie góra
         if success:
