@@ -142,10 +142,10 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - 55 kg: 0,70 s, 10/10; ta sama sieć na 50 kg: 0,68 s, 10/10 (`50kg.mp4`).
 
 ## Dip z obciążeniem: sam setup (2026-12-28, `gym_sim/dip_env.py`, `GymSimDip-v0`)
-- Poręcze 56 cm, chwyt neutralny, nogi proste, ciężar przy kostkach. Start w dole (bark 2 cm pod łokciem, mięśnie
-  pchające i obniżające łopatki napięte na 0,8), zaliczone: łokcie <= 12° przez 1 s bez bujania (`docs/dip_setup.png`).
-- **Nie trenowano**, `train.py` i `video.py` obsługują na razie tylko chin-up.
-- Na sztywno napięte mięśnie pchające wypychają się do góry (także z 40 kg), ale same nie utrzymują wyprostu.
+- Poręcze 56 cm, chwyt neutralny, ciężar przy kostkach. Decyzja właściciela: pełne powtórzenie (start w podporze,
+  zejście aż barki nie wyżej niż łokcie, wyjście, łokcie <= 12° przez 1 s) i **nogi wolne** (`docs/dip_setup.png`).
+- Zębaty wyłączony: w dipie przez sprzężoną łopatkę sam dawałby ok. 174 J z ok. 289 J potrzebnych na wypchnięcie.
+- **Nie trenowano**, `train.py` i `video.py` obsługują na razie tylko chin-up. Na sztywnych pobudzeniach da się zejść
+  i wypchnąć do wyprostu (1 kg), ale bez równowagi na górze.
 - **Siła pchania nieskalibrowana:** triceps, pierś i przód barku mają mnożniki z testów ciągnięcia (ok. x1,7-1,8).
   Propozycje testów: french press leżąc, rozpiętki hantlami, wznos przodem.
-- Do decyzji właściciela: start w dole (teraz) czy pełne powtórzenie od góry (zejście i wyjście).

@@ -1,7 +1,8 @@
-"""Dip na poręczach na MS-Human-700: start w dole, zaliczone po wyproście łokci i utrzymaniu równowagi na górze.
+"""Dip na poręczach na MS-Human-700: start w podporze na górze, zejście do głębokości, wyjście i utrzymanie wyprostu.
 
 Chwyt neutralny, dłonie przyczepione do poręczy (nie może się zsunąć, ale może się obracać wokół poręczy),
-nogi proste i nieruchome, ciężar przy kostkach. Siła mięśni pchających NIE jest skalibrowana (calibration/README.md).
+nogi wolne (steruje nimi sieć), ciężar przy kostkach. Mięsień zębaty wyłączony jak w chin-upie: tu przez sprzężoną
+łopatkę sam dawałby ok. 60% pracy wypchnięcia. Siła mięśni pchających NIE jest skalibrowana (calibration/README.md).
 """
 import gymnasium as gym
 import mujoco
@@ -14,13 +15,13 @@ from gym_sim.ms700 import ARM, XML, add_grips, add_load, couplings, finish_model
 HEIGHT_BARS = 1.6      # wysokość osi poręczy [m]
 WIDTH = 0.28           # połowa rozstawu poręczy [m] (środki 56 cm od siebie)
 RADIUS = 0.022
-DEPTH = 0.02           # dół: środek barku tyle poniżej łokcia [m]
+DEPTH = 0.02           # poza "dół": środek barku tyle poniżej łokcia [m]; zaliczona głębokość: bark nie wyżej niż łokieć
 LOCKOUT = 12.0         # zaliczona góra: zgięcie obu łokci najwyżej tyle [stopnie]
 HOLD = 50              # przez tyle kroków z rzędu (1 s)
 HOLD_SPEED = 0.15      # i przy prędkości środka ciężkości poniżej [m/s]
-# W dole dipa człowiek jest już napięty; bez tego ciało opada o kilkanaście cm, zanim mięśnie się włączą (100 ms).
+# W podporze człowiek jest już napięty; bez tego ciało opada, zanim mięśnie się włączą (100 ms).
 TENSE = ("TRIlong", "TRIlat", "TRImed", "PECM1", "PECM2", "PECM3", "DELT1", "CORB", "LD", "trap", "FCR", "FCU")
-TENSE_LEVEL = 0.8
+TENSE_LEVEL = 0.5
 
 
 def _add_bars(spec):
@@ -56,7 +57,7 @@ def build_dip_model(ankle_kg=1.0, strength=None):
                                      ("plate_hub", radius * 0.3, 0.022, [0.55, 0.56, 0.6, 1])):
             spec.body("tibia_r").add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[r, half, 0],
                                           pos=plate[0], zaxis=plate[1], mass=0, contype=0, conaffinity=0, rgba=color)
-    return finish_model(spec, strength), hands
+    return finish_model(spec, strength, lock_legs=False), hands
 
 
 def solve_pose(model, hands, bottom, like=None):
@@ -139,7 +140,8 @@ def attach_hands(model, data):
 class DipEnv(ChinUpEnv):
     """Akcje jak w chin-upie (grupy mięśni, lewa = prawa, 50 Hz).
 
-    Nagroda: co krok -1 (barki w dole) ... 0 (barki na wysokości wyprostu), +10 za utrzymany wyprost.
+    Powtórzenie ma dwie fazy: 0 = zejście (aż oba barki będą nie wyżej niż łokcie), 1 = wyjście do wyprostu.
+    Nagroda: co krok postęp - 1, gdzie postęp to 0..0,5 w zejściu i 0,5..1 w wyjściu; +10 za utrzymany wyprost.
     """
 
     def __init__(self, ankle_kg=1.0, strength=None, render_mode=None):
@@ -147,8 +149,9 @@ class DipEnv(ChinUpEnv):
         bottom = solve_pose(self.model, hands, bottom=True)
         top = solve_pose(self.model, hands, bottom=False, like=bottom)
         self.top_qpos, self.top_z = top.qpos.copy(), float(self._shoulder_z(top))
-        attach_hands(self.model, bottom)
-        self.start_qpos, self.bottom_z = bottom.qpos.copy(), float(self._shoulder_z(bottom))
+        self.bottom_qpos, self.bottom_z = bottom.qpos.copy(), float(self._shoulder_z(bottom))
+        attach_hands(self.model, top)
+        self.start_qpos = self.top_qpos
         self.data = mujoco.MjData(self.model)
         self.render_mode, self._renderer = render_mode, None
         self.group = muscle_groups(self.model)
@@ -165,8 +168,12 @@ class DipEnv(ChinUpEnv):
         """Zgięcie łokci [stopnie]."""
         return [float(np.degrees(self.data.qpos[self.model.joint("elbow_flexion" + s).qposadr[0]])) for s in ("_r", "_l")]
 
+    def deep(self):
+        """Czy oba barki są nie wyżej niż łokcie."""
+        return all(self.data.body("humerus" + s).xpos[2] <= self.data.body("ulna" + s).xpos[2] for s in ("_r", "_l"))
+
     def _reset_data(self, noise):
-        self.held, self.tilt_worst = 0, 0.0
+        self.held, self.tilt_worst, self.phase = 0, 0.0, 0
         mujoco.mj_resetData(self.model, self.data)
         self.data.qpos[:] = self.start_qpos
         self.data.act[self.tense] = TENSE_LEVEL
@@ -178,7 +185,7 @@ class DipEnv(ChinUpEnv):
         d, dt = self.data, self.model.opt.timestep * self.frame_skip
         activation = np.bincount(self.group, d.act) / np.bincount(self.group)
         com = d.subtree_com[self.model.body("pelvis").id]
-        extra = np.r_[com - [0, 0, HEIGHT_BARS], self.held / HOLD]
+        extra = np.r_[com - [0, 0, HEIGHT_BARS], self.held / HOLD, self.phase]
         return np.concatenate([d.qpos, d.qvel * dt, activation, extra]).astype(np.float32)
 
     def step(self, action):
@@ -193,19 +200,24 @@ class DipEnv(ChinUpEnv):
         trunk, legs = self.tilt()
         self.tilt_worst = max(self.tilt_worst, trunk, legs)
         z = self.bottom_z if unstable else float(self._shoulder_z(self.data))
-        locked = not unstable and max(self.elbows()) <= LOCKOUT and z > self.top_z - 0.08
+        if not unstable and self.deep():
+            self.phase = 1
+        locked = not unstable and self.phase == 1 and max(self.elbows()) <= LOCKOUT and z > self.top_z - 0.08
         self.held = self.held + 1 if locked and speed < HOLD_SPEED else 0
         success = self.held >= HOLD and self.tilt_worst <= UPRIGHT_LIMIT
-        reward = -float(np.clip((self.top_z - z) / (self.top_z - self.bottom_z), 0, 1))
+        height = float(np.clip((z - self.bottom_z) / (self.top_z - self.bottom_z), 0, 1))
+        progress = 0.5 + 0.5 * height if self.phase else 0.5 * (1 - height)
+        reward = progress - 1.0
         reward -= max(trunk - 30, 0) / 30 + max(legs - 40, 0) / 30
-        reward -= 0.0 if locked else 0.1  # góra bez wyprostu to jeszcze nie góra
+        if self.phase and not locked:
+            reward -= 0.1  # góra bez wyprostu to jeszcze nie góra
         if success:
             reward += self.success_bonus
         elif unstable:
             reward = -500.0
         return self._obs(), reward, bool(success or unstable), False, {
             "is_success": bool(success), "shoulder_z": z, "elbows": self.elbows(), "held": self.held,
-            "trunk": trunk, "legs": legs, "speed": speed}
+            "trunk": trunk, "legs": legs, "speed": speed, "phase": self.phase}
 
     def render(self, azimuth=130, elevation=-10):
         if self._renderer is None:
@@ -219,4 +231,4 @@ class DipEnv(ChinUpEnv):
         return self._renderer.render()
 
 
-gym.register("GymSimDip-v0", entry_point="gym_sim.dip_env:DipEnv", max_episode_steps=300)
+gym.register("GymSimDip-v0", entry_point="gym_sim.dip_env:DipEnv", max_episode_steps=400)

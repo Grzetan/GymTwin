@@ -171,9 +171,10 @@ def add_grips(spec, bar):
                               objtype=mujoco.mjtObj.mjOBJ_BODY, name1=hand, name2=bar, active=False)
 
 
-def finish_model(spec, strength=None):
-    """Wspólne dla ćwiczeń: nogi nieruchome, skalowanie masy, sztywne limity rąk, siła i narastanie pobudzenia."""
-    _lock_legs(spec, XML)
+def finish_model(spec, strength=None, lock_legs=True):
+    """Wspólne dla ćwiczeń: nogi (domyślnie nieruchome), skalowanie masy, sztywne limity rąk, siła i narastanie."""
+    if lock_legs:
+        _lock_legs(spec, XML)
     model = spec.compile()
     scale_mass(model)
     for name in ARM:  # sztywne limity stawów ręki
@@ -185,7 +186,8 @@ def finish_model(spec, strength=None):
     for muscles, factor in MUSCLE_GROUPS.values():
         factors[muscle_ids(model, muscles)] = factor
     factors[muscle_ids(model, DISABLED)] = 0.0
-    factors[_leg_muscles(model)] = 0.0
+    if lock_legs:
+        factors[_leg_muscles(model)] = 0.0
     scale_strength(model, slice(None), factors)
     model.actuator_dynprm[:, 0] = ACTIVATION_TIME
     return model
