@@ -3,6 +3,8 @@
 Chwyt neutralny, dłonie przyczepione do poręczy, nadgarstki zablokowane prosto (decyzja właściciela), nogi wolne (steruje nimi sieć), ciężar przy kostkach. Mięsień zębaty wyłączony jak w chin-upie: tu przez sprzężoną
 łopatkę sam dawałby ok. 60% pracy wypchnięcia. Siła mięśni pchających NIE jest skalibrowana (calibration/README.md).
 """
+from pathlib import Path
+
 import gymnasium as gym
 import mujoco
 import numpy as np
@@ -39,6 +41,9 @@ HOLD_SPEED = 0.5       # i przy prędkości środka ciężkości poniżej [m/s];
 # W podporze człowiek jest już napięty; bez tego ciało opada, zanim mięśnie się włączą (100 ms).
 TENSE = ("TRIlong", "TRIlat", "TRImed", "PECM1", "PECM2", "PECM3", "DELT1", "CORB", "LD", "trap", "FCR", "FCU")
 TENSE_LEVEL = 0.5
+# Trening od przykładu: sieć dodaje poprawki do zapisanych napięć (akcja = przykład[t] + RESIDUAL * wyjście sieci).
+RESIDUAL = 0.5
+AFTER_DEMO = 75  # tyle kroków po końcu przykładu trwa próba (potem ucięta)
 
 
 def _add_bars(spec):
@@ -186,7 +191,7 @@ class DipEnv(ChinUpEnv):
     Nagroda: co krok postęp - 1, gdzie postęp to 0..0,5 w zejściu i 0,5..1 w wyjściu; +10 za utrzymany wyprost.
     """
 
-    def __init__(self, ankle_kg=1.0, strength=None, render_mode=None, random_start=False, leg_limit=LEG_LIMIT):
+    def __init__(self, ankle_kg=1.0, strength=None, render_mode=None, random_start=False, leg_limit=LEG_LIMIT, demo=None):
         # random_start (tylko trening): część prób zaczyna się w dole albo w połowie zejścia, żeby sieć poznała
         # wypychanie, zanim sama nauczy się schodzić. Sprawdzian i film zawsze zaczynają się od góry.
         self.random_start = random_start
@@ -223,6 +228,12 @@ class DipEnv(ChinUpEnv):
         self.group = muscle_groups(self.model)
         self.tense = muscle_ids(self.model, TENSE)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (self.group.max() + 1,), np.float32)
+        # przykład: napięcia (.npy) i stany ciała z jego odtworzenia przy 1 kg (_stany.npz), wspólne dla ciężarów
+        self.demo, self.states, self.t = None, None, 0
+        if demo:
+            self.demo = np.load(demo)
+            stored = Path(demo).with_name(Path(demo).stem + "_stany.npz")
+            self.states = dict(np.load(stored)) if stored.exists() else None
         self._reset_data(noise=0.0)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, self._obs().shape, np.float32)
 
@@ -237,7 +248,10 @@ class DipEnv(ChinUpEnv):
     def reset(self, *, seed=None, options=None):
         gym.Env.reset(self, seed=seed)
         self._start = None
-        if self.random_start:
+        if self.random_start and self.states is not None:
+            if self.np_random.random() < 0.5:  # połowa prób od góry, reszta z dowolnego miejsca przykładu
+                self._start = int(self.np_random.integers(1, len(self.states["qpos"]) - 5))
+        elif self.random_start:
             pick = self.np_random.random()
             if pick < 0.10:
                 self._start = len(self.waypoints) - 1              # na dole: tylko wypchnąć
@@ -286,12 +300,19 @@ class DipEnv(ChinUpEnv):
     def _reset_data(self, noise):
         self.held, self.tilt_worst, self.phase = 0, 0.0, 0
         mujoco.mj_resetData(self.model, self.data)
-        self.data.qpos[:] = self.start_qpos if self._start is None else self.waypoints[self._start]
-        if self._start == len(self.waypoints) - 1:
-            self.phase = 1
-        self.data.act[self.tense] = TENSE_LEVEL
+        self.t = 0
+        if self.states is not None and self._start is not None:
+            k = self.t = self._start
+            self.data.qpos[:], self.data.qvel[:] = self.states["qpos"][k], self.states["qvel"][k]
+            self.data.act[:] = self.states["act"][k]
+            self.held, self.phase = int(self.states["held"][k]), int(self.states["phase"][k])
+        else:
+            self.data.qpos[:] = self.start_qpos if self._start is None else self.waypoints[self._start]
+            if self._start == len(self.waypoints) - 1:
+                self.phase = 1
+            self.data.act[self.tense] = TENSE_LEVEL
         if noise:
-            self.data.qvel[:] = self.np_random.normal(0, noise, self.model.nv)
+            self.data.qvel[:] += self.np_random.normal(0, noise, self.model.nv)
         mujoco.mj_forward(self.model, self.data)
 
     def _obs(self):
@@ -299,9 +320,15 @@ class DipEnv(ChinUpEnv):
         activation = np.bincount(self.group, d.act) / np.bincount(self.group)
         com = d.subtree_com[self.model.body("pelvis").id]
         extra = np.r_[com - [0, 0, HEIGHT_BARS], self.held / HOLD, self.phase]
+        if self.demo is not None:  # gdzie jesteśmy w przykładzie
+            x = self.t / len(self.demo)
+            extra = np.r_[extra, x, np.sin(2 * np.pi * x), np.cos(2 * np.pi * x)]
         return np.concatenate([d.qpos, d.qvel * dt, activation, extra]).astype(np.float32)
 
     def step(self, action):
+        if self.demo is not None:
+            action = self.demo[min(self.t, len(self.demo) - 1)] + RESIDUAL * np.asarray(action)
+            self.t += 1
         self.data.ctrl[:] = (np.clip(action, -1, 1)[self.group] + 1) / 2
         pelvis = self.model.body("pelvis").id
         before = self.data.subtree_com[pelvis].copy()
@@ -334,7 +361,9 @@ class DipEnv(ChinUpEnv):
             reward += self.success_bonus
         elif unstable or fallen or swung:
             reward = FAILURE
-        return self._obs(), reward, bool(success or unstable or fallen or swung), False, {
+        done = bool(success or unstable or fallen or swung)
+        late = not done and self.demo is not None and self.t >= len(self.demo) + AFTER_DEMO
+        return self._obs(), reward, done, late, {
             "progress": 0.0 if unstable else progress, "fallen": bool(fallen), "swung": bool(swung),
             "is_success": bool(success), "shoulder_z": z, "elbows": self.elbows(), "held": self.held,
             "trunk": trunk, "legs": legs, "speed": speed, "phase": self.phase}

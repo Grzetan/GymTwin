@@ -80,6 +80,8 @@ class Progress(BaseCallback):
         self.episodes, self.best, self.advance = [], -np.inf, False
         saved = out / "leg_stage.txt"
         self.stage = int(saved.read_text()) if saved.exists() else 0
+        if args.exercise == "dip" and args.demo:
+            self.stage = len(LEG_STAGES) - 1  # przykład mieści się w docelowej granicy nóg
 
     def _on_training_start(self):
         self.next = self.num_timesteps + self.every
@@ -87,7 +89,7 @@ class Progress(BaseCallback):
         self.advance = False
         if self.args.exercise == "dip":
             self.training_env.env_method("set_legs", *LEG_STAGES[self.stage])
-            self.eval_env = DipEnv(ankle_kg=self.args.knee_kg, strength=self.args.strength)
+            self.eval_env = DipEnv(ankle_kg=self.args.knee_kg, strength=self.args.strength, demo=self.args.demo)
         else:
             self.eval_env = ChinUpEnv(knee_kg=self.args.knee_kg, strength=self.args.strength, upright=not self.args.free_style, target=self.args.target)
         csv = self.out / "progress.csv"
@@ -105,10 +107,10 @@ class Progress(BaseCallback):
         self.tilt = [0.0, 0.0]
         for _ in range(400 if self.args.exercise == "dip" else 250):
             action, _ = self.model.predict(self.training_env.normalize_obs(obs), deterministic=True)
-            obs, _, done, _, info = env.step(action)
+            obs, _, done, cut, info = env.step(action)
             highest = max(highest, info.get("progress", info.get("chin_z")))
             self.tilt = [max(self.tilt[0], info["trunk"]), max(self.tilt[1], info["legs"])]
-            if done:
+            if done or cut:
                 break
         return highest, info["is_success"]
 
@@ -172,12 +174,12 @@ class TrackHeight(__import__("gymnasium").Wrapper):
         return obs, reward, done, truncated, info
 
 
-def make_env(strength, knee_kg, upright, target=TARGET, exercise="chinup"):
+def make_env(strength, knee_kg, upright, target=TARGET, exercise="chinup", demo=None):
     import gymnasium as gym
     import gym_sim.chinup_env  # noqa: F401  (rejestruje środowisko w procesie potomnym)
     import gym_sim.dip_env  # noqa: F401
     if exercise == "dip":
-        return TrackHeight(gym.make("GymSimDip-v0", strength=strength, ankle_kg=knee_kg, random_start=True))
+        return TrackHeight(gym.make("GymSimDip-v0", strength=strength, ankle_kg=knee_kg, random_start=True, demo=demo))
     return TrackHeight(gym.make("GymSimChinUp-v0", strength=strength, knee_kg=knee_kg, upright=upright, target=target))
 
 
@@ -205,7 +207,7 @@ if __name__ == "__main__":
     parser.add_argument("--eval-every", type=int, default=100_000)
     parser.add_argument("--target", type=float, default=TARGET, help="wysokość brody do zaliczenia [m]")
     parser.add_argument("--leg-advance", type=float, default=0.5, help="dip: udział zaliczeń, przy którym granica nóg się zaostrza")
-    parser.add_argument("--demo", help="ruch startowy z feasibility.py (.npy), tylko dla nowego treningu")
+    parser.add_argument("--demo", help="ruch startowy (.npy): chin-up z feasibility.py; dip z dip_mpc.py (sieć uczy poprawek, podawać też przy --resume)")
     args = parser.parse_args()
     out = Path(args.resume or args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -218,7 +220,7 @@ if __name__ == "__main__":
         (out / "knee_kg.txt").write_text(str(args.knee_kg))
         return make_vec_env(make_env, args.envs, seed=0, vec_env_cls=SubprocVecEnv, monitor_kwargs={"info_keywords": ()},
                             env_kwargs={"strength": args.strength, "knee_kg": args.knee_kg, "upright": not args.free_style, "target": args.target,
-                                        "exercise": args.exercise})
+                                        "exercise": args.exercise, "demo": args.demo if args.exercise == "dip" else None})
 
     env = vec_env()
     updates = max(1, args.envs // 8)
@@ -233,9 +235,20 @@ if __name__ == "__main__":
     else:
         env = VecNormalize(env, norm_reward=False)
         model = SAC("MlpPolicy", env, buffer_size=args.buffer, batch_size=512, gamma=0.99, learning_rate=3e-4,
-                    learning_starts=20_000, train_freq=1, gradient_steps=updates, ent_coef="auto_0.05",
+                    learning_starts=20_000, train_freq=1, gradient_steps=updates, ent_coef="auto_0.002" if args.demo and args.exercise == "dip" else "auto_0.05",
                     policy_kwargs={"net_arch": [512, 512]}, seed=0, verbose=0)
-    if args.demo and not args.resume:
+    if args.demo and args.exercise == "dip" and not args.resume:
+        # poprawki do przykładu: na start sieć prawie nic nie dodaje i mało losuje
+        import torch
+        with torch.no_grad():
+            model.actor.mu.weight *= 0.01
+            model.actor.mu.bias *= 0.0
+            model.actor.log_std.weight *= 0.01
+            model.actor.log_std.bias.fill_(-2.5)
+        model.target_entropy = -2.0 * env.action_space.shape[0]
+        fill_buffer(model)
+        model.learning_starts = 0
+    elif args.demo and not args.resume:
         seed_with_plan(model, args.demo)
         model.learning_starts = 0
     progress = Progress(out, args.eval_every, args)
