@@ -165,7 +165,7 @@ def make_env(strength, knee_kg, upright, target=TARGET, exercise="chinup"):
     import gym_sim.chinup_env  # noqa: F401  (rejestruje środowisko w procesie potomnym)
     import gym_sim.dip_env  # noqa: F401
     if exercise == "dip":
-        return TrackHeight(gym.make("GymSimDip-v0", strength=strength, ankle_kg=knee_kg))
+        return TrackHeight(gym.make("GymSimDip-v0", strength=strength, ankle_kg=knee_kg, random_start=True))
     return TrackHeight(gym.make("GymSimChinUp-v0", strength=strength, knee_kg=knee_kg, upright=upright, target=target))
 
 

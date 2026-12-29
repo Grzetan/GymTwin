@@ -148,7 +148,11 @@ class DipEnv(ChinUpEnv):
     Nagroda: co krok postęp - 1, gdzie postęp to 0..0,5 w zejściu i 0,5..1 w wyjściu; +10 za utrzymany wyprost.
     """
 
-    def __init__(self, ankle_kg=1.0, strength=None, render_mode=None):
+    def __init__(self, ankle_kg=1.0, strength=None, render_mode=None, random_start=False):
+        # random_start (tylko trening): część prób zaczyna się w dole albo w połowie zejścia, żeby sieć poznała
+        # wypychanie, zanim sama nauczy się schodzić. Sprawdzian i film zawsze zaczynają się od góry.
+        self.random_start = random_start
+        self._start = None
         self.model, hands = build_dip_model(ankle_kg, strength)
         bottom = solve_pose(self.model, hands, bottom=True)
         top = solve_pose(self.model, hands, bottom=False, like=bottom)
@@ -156,6 +160,7 @@ class DipEnv(ChinUpEnv):
         self.bottom_qpos, self.bottom_z = bottom.qpos.copy(), float(self._shoulder_z(bottom))
         attach_hands(self.model, top)
         self.start_qpos = self.top_qpos
+        self.waypoints = self._descent(bottom.qpos.copy())
         self.data = mujoco.MjData(self.model)
         self.render_mode, self._renderer = render_mode, None
         self.group = muscle_groups(self.model)
@@ -172,6 +177,32 @@ class DipEnv(ChinUpEnv):
         """Zgięcie łokci [stopnie]."""
         return [float(np.degrees(self.data.qpos[self.model.joint("elbow_flexion" + s).qposadr[0]])) for s in ("_r", "_l")]
 
+    def _descent(self, bottom):
+        """Pozy od podporu (0) do dołu (1) z dłońmi na poręczach: interpolacja i dociągnięcie zaczepów."""
+        poses = []
+        data = mujoco.MjData(self.model)
+        for s in np.linspace(0, 1, 9):
+            data.qpos[:] = (1 - s) * self.top_qpos + s * bottom
+            couplings(self.model, data)
+            data.qvel[:] = 0
+            for _ in range(60):  # zaczepy przyciągają dłonie; prędkość zerowana, żeby ciało nie opadło
+                mujoco.mj_step(self.model, data)
+                data.qvel[:] = 0
+            poses.append(data.qpos.copy())
+        return poses
+
+    def reset(self, *, seed=None, options=None):
+        gym.Env.reset(self, seed=seed)
+        self._start = None
+        if self.random_start:
+            pick = self.np_random.random()
+            if pick < 0.3:
+                self._start = len(self.waypoints) - 1                    # na dole: tylko wypchnąć
+            elif pick < 0.6:
+                self._start = int(self.np_random.integers(2, len(self.waypoints) - 1))  # w połowie zejścia
+        self._reset_data(noise=0.01)
+        return self._obs(), {}
+
     def deep(self):
         """Czy oba barki są nie wyżej niż łokcie."""
         return all(self.data.body("humerus" + s).xpos[2] <= self.data.body("ulna" + s).xpos[2] for s in ("_r", "_l"))
@@ -179,7 +210,9 @@ class DipEnv(ChinUpEnv):
     def _reset_data(self, noise):
         self.held, self.tilt_worst, self.phase = 0, 0.0, 0
         mujoco.mj_resetData(self.model, self.data)
-        self.data.qpos[:] = self.start_qpos
+        self.data.qpos[:] = self.start_qpos if self._start is None else self.waypoints[self._start]
+        if self._start == len(self.waypoints) - 1:
+            self.phase = 1
         self.data.act[self.tense] = TENSE_LEVEL
         if noise:
             self.data.qvel[:] = self.np_random.normal(0, noise, self.model.nv)
