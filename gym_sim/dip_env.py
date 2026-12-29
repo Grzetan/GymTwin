@@ -18,6 +18,7 @@ RADIUS = 0.022
 DEPTH = 0.02           # poza "dół": środek barku tyle poniżej łokcia [m]; zaliczona głębokość: bark nie wyżej niż łokieć
 LOCKOUT = 12.0         # zaliczona góra: zgięcie obu łokci najwyżej tyle [stopnie]
 HOLD = 25              # przez tyle kroków z rzędu (0,5 s)
+SAG = 0.09             # o tyle barki siadają w wyproście pod ciężarem względem pozy z kinematyki [m] (zmierzone)
 FALL_TRUNK = 60.0      # przewrócenie: tułów dalej od pionu [stopnie] albo barki dużo poniżej głębokości
 FALL_DROP = 0.15       # [m]
 FAILURE = -250.0       # koniec próby po przewróceniu albo rozsypaniu fizyki: więcej niż zdyskontowany koszt całej próby
@@ -156,7 +157,7 @@ class DipEnv(ChinUpEnv):
         self.model, hands = build_dip_model(ankle_kg, strength)
         bottom = solve_pose(self.model, hands, bottom=True)
         top = solve_pose(self.model, hands, bottom=False, like=bottom)
-        self.top_qpos, self.top_z = top.qpos.copy(), float(self._shoulder_z(top))
+        self.top_qpos, self.top_z = top.qpos.copy(), float(self._shoulder_z(top)) - SAG  # wysokość barków w podporze
         self.bottom_qpos, self.bottom_z = bottom.qpos.copy(), float(self._shoulder_z(bottom))
         attach_hands(self.model, top)
         self.start_qpos = self.top_qpos
@@ -239,7 +240,7 @@ class DipEnv(ChinUpEnv):
         z = self.bottom_z if unstable else float(self._shoulder_z(self.data))
         if not unstable and self.deep():
             self.phase = 1
-        locked = not unstable and self.phase == 1 and max(self.elbows()) <= LOCKOUT and z > self.top_z - 0.08
+        locked = not unstable and self.phase == 1 and max(self.elbows()) <= LOCKOUT and z > self.top_z - 0.05
         self.held = self.held + 1 if locked and speed < HOLD_SPEED else 0
         fallen = not unstable and (trunk > FALL_TRUNK or z < self.bottom_z - FALL_DROP)
         success = not fallen and self.held >= HOLD  # nogi wolne, więc nie wymagamy od nich pionu
