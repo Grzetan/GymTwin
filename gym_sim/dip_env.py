@@ -1,0 +1,222 @@
+"""Dip na poręczach na MS-Human-700: start w dole, zaliczone po wyproście łokci i utrzymaniu równowagi na górze.
+
+Chwyt neutralny, dłonie przyczepione do poręczy (nie może się zsunąć, ale może się obracać wokół poręczy),
+nogi proste i nieruchome, ciężar przy kostkach. Siła mięśni pchających NIE jest skalibrowana (calibration/README.md).
+"""
+import gymnasium as gym
+import mujoco
+import numpy as np
+from scipy.optimize import least_squares
+
+from gym_sim.chinup_env import MAX_SPEED, UPRIGHT_LIMIT, ChinUpEnv, muscle_groups
+from gym_sim.ms700 import ARM, XML, add_grips, add_load, couplings, finish_model, load_spec, muscle_ids
+
+HEIGHT_BARS = 1.6      # wysokość osi poręczy [m]
+WIDTH = 0.28           # połowa rozstawu poręczy [m] (środki 56 cm od siebie)
+RADIUS = 0.022
+DEPTH = 0.02           # dół: środek barku tyle poniżej łokcia [m]
+LOCKOUT = 12.0         # zaliczona góra: zgięcie obu łokci najwyżej tyle [stopnie]
+HOLD = 50              # przez tyle kroków z rzędu (1 s)
+HOLD_SPEED = 0.15      # i przy prędkości środka ciężkości poniżej [m/s]
+# W dole dipa człowiek jest już napięty; bez tego ciało opada o kilkanaście cm, zanim mięśnie się włączą (100 ms).
+TENSE = ("TRIlong", "TRIlat", "TRImed", "PECM1", "PECM2", "PECM3", "DELT1", "CORB", "LD", "trap", "FCR", "FCU")
+TENSE_LEVEL = 0.8
+
+
+def _add_bars(spec):
+    """Poręcze w scenie. Zwraca pozę zerową oryginalnego modelu (do policzenia punktów na goleniach)."""
+    xml_model = mujoco.MjModel.from_xml_path(str(XML))
+    data = mujoco.MjData(xml_model)
+    mujoco.mj_forward(xml_model, data)
+    bars = spec.worldbody.add_body(name="DipBars", pos=[0, 0, HEIGHT_BARS])
+    for side, y in (("r", -WIDTH), ("l", WIDTH)):
+        bars.add_geom(name=f"bar_{side}", type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[RADIUS, 0.35, 0], pos=[0, y, 0],
+                      zaxis=[1, 0, 0], contype=0, conaffinity=0, rgba=[0.5, 0.5, 0.55, 1])
+        bars.add_geom(name=f"post_{side}", type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[0.025, HEIGHT_BARS / 2, 0],
+                      pos=[0.33, y, -HEIGHT_BARS / 2], contype=0, conaffinity=0, rgba=[0.35, 0.35, 0.4, 1])
+    return data
+
+
+def build_dip_model(ankle_kg=1.0, strength=None):
+    spec, _, hands, size = load_spec()
+    raw = _add_bars(spec)
+    points, plate = [], None
+    for side in ("r", "l"):
+        tibia, talus = raw.body(f"tibia_{side}"), raw.body(f"talus_{side}")
+        rotation = tibia.xmat.reshape(3, 3)
+        points.append(rotation.T @ (talus.xpos - tibia.xpos) * size)
+        if side == "r":
+            center = talus.xpos * size * [1, 0, 1] + [0.09, 0, 0.06]  # przed kostkami, w linii środka ciała
+            plate = (rotation.T @ (center - tibia.xpos * size), rotation.T @ np.array([1.0, 0, 0]))
+    add_load(spec, ankle_kg, points)
+    add_grips(spec, "DipBars")
+    if ankle_kg > 0:
+        radius = min(0.085 + 0.02 * np.sqrt(ankle_kg), 0.225)
+        for name, r, half, color in (("plate", radius, 0.018, [0.08, 0.08, 0.09, 1]),
+                                     ("plate_hub", radius * 0.3, 0.022, [0.55, 0.56, 0.6, 1])):
+            spec.body("tibia_r").add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[r, half, 0],
+                                          pos=plate[0], zaxis=plate[1], mass=0, contype=0, conaffinity=0, rgba=color)
+    return finish_model(spec, strength), hands
+
+
+def solve_pose(model, hands, bottom, like=None):
+    """Poza z kinematyki: dłonie na poręczach, środek ciężkości nad chwytem; dół albo wyprost.
+
+    like: poza, której skręt ramienia i przedramienia trzymać (przy prostym łokciu są dla dłoni zamienne)."""
+    data = mujoco.MjData(model)
+    ids = [(model.joint(n + "_r").id, model.joint(n + "_l").id) for n in ARM]
+    lo = np.array([model.jnt_range[r][0] for r, _ in ids])
+    hi = np.array([model.jnt_range[r][1] for r, _ in ids])
+    elbow = ARM.index("elbow_flexion")
+    root = [model.jnt_qposadr[model.joint(n).id] for n in ("pelvis_tx", "pelvis_ty", "pelvis_tilt")]
+    lean_target = np.radians(25.0 if bottom else 8.0)  # tułów pochylony w przód
+
+    def place(v):
+        data.qpos[:] = model.qpos0
+        data.qpos[root] = v[:3]
+        for value, pair in zip(v[3:], ids):
+            for j in pair:
+                data.qpos[model.jnt_qposadr[j]] = value
+        couplings(model, data)
+        mujoco.mj_forward(model, data)
+
+    def world(hand, key):
+        body = data.body(hand)
+        return body.xpos + body.xmat.reshape(3, 3) @ hands[hand][key]
+
+    def residual(v):
+        place(v)
+        res = []
+        for hand, sign in (("hand_r", -1), ("hand_l", 1)):
+            grip = np.array([0.0, sign * WIDTH, HEIGHT_BARS])
+            center = world(hand, "srodek")
+            res += list(20 * (center - grip))
+            res += list(8 * (world(hand, "klykcie") - center - [0, sign * 0.035, -0.006]))  # kłykcie na zewnątrz
+            res += list(8 * (world(hand, "opuszek") - center - [0.017, -sign * 0.032, -0.015]))
+            res += list(8 * (world(hand, "wskazujacy") - world(hand, "maly") - [0.045, 0, 0]))  # kciuk z przodu
+        shoulder, bend = data.body("humerus_r").xpos, data.body("ulna_r").xpos
+        trunk = data.body("head_neck").xpos - data.body("pelvis").xpos
+        res.append(4 * (np.arctan2(trunk[0], trunk[2]) - lean_target))
+        res.append(8 * data.subtree_com[model.body("pelvis").id][0])
+        res.append(3 * (abs(bend[1]) - WIDTH - 0.02))  # łokcie nie rozjeżdżają się na boki
+        if bottom:
+            res.append(20 * (shoulder[2] - (bend[2] - DEPTH)))
+        else:
+            res.append(3 * (v[3 + elbow] - np.radians(3)))
+        res += list(0.02 * v[3:])
+        if like is not None:
+            for name in ("shoulder_rot", "pro_sup"):
+                res.append(1.5 * (v[3 + ARM.index(name)] - like.qpos[model.joint(name + "_r").qposadr[0]]))
+        return np.array(res)
+
+    lb, ub = np.r_[-1.0, -0.8, -0.9, lo], np.r_[1.0, 2.0, 0.9, hi]
+    rng = np.random.default_rng(0)
+    best = None
+    for _ in range(8):
+        first = np.r_[0.0, 0.8, 0.0, rng.uniform(lo, hi)]
+        sol = least_squares(residual, np.clip(first, lb, ub), bounds=(lb, ub), max_nfev=120)
+        if best is None or sol.cost < best.cost:
+            best = sol
+    place(best.x)
+    return data
+
+
+def attach_hands(model, data):
+    """Dwa punkty na osi każdej poręczy (wzdłuż x)."""
+    bars = model.body("DipBars").id
+    for hand, sign in (("hand_r", -1), ("hand_l", 1)):
+        body = data.body(hand)
+        for point, offset in ((0, -0.03), (1, 0.03)):
+            i = model.equality(f"grip_{hand}_{point}").id
+            target = np.array([offset, sign * WIDTH, HEIGHT_BARS])
+            model.eq_data[i][:6] = np.r_[body.xmat.reshape(3, 3).T @ (target - body.xpos), target - data.xpos[bars]]
+            model.eq_solref[i] = 0.004, 1
+            model.eq_solimp[i][:3] = 0.99, 0.999, 0.001
+            model.eq_active0[i] = 1
+            data.eq_active[i] = 1
+
+
+class DipEnv(ChinUpEnv):
+    """Akcje jak w chin-upie (grupy mięśni, lewa = prawa, 50 Hz).
+
+    Nagroda: co krok -1 (barki w dole) ... 0 (barki na wysokości wyprostu), +10 za utrzymany wyprost.
+    """
+
+    def __init__(self, ankle_kg=1.0, strength=None, render_mode=None):
+        self.model, hands = build_dip_model(ankle_kg, strength)
+        bottom = solve_pose(self.model, hands, bottom=True)
+        top = solve_pose(self.model, hands, bottom=False, like=bottom)
+        self.top_qpos, self.top_z = top.qpos.copy(), float(self._shoulder_z(top))
+        attach_hands(self.model, bottom)
+        self.start_qpos, self.bottom_z = bottom.qpos.copy(), float(self._shoulder_z(bottom))
+        self.data = mujoco.MjData(self.model)
+        self.render_mode, self._renderer = render_mode, None
+        self.group = muscle_groups(self.model)
+        self.tense = muscle_ids(self.model, TENSE)
+        self.action_space = gym.spaces.Box(-1.0, 1.0, (self.group.max() + 1,), np.float32)
+        self._reset_data(noise=0.0)
+        self.observation_space = gym.spaces.Box(-np.inf, np.inf, self._obs().shape, np.float32)
+
+    @staticmethod
+    def _shoulder_z(data):
+        return (data.body("humerus_r").xpos[2] + data.body("humerus_l").xpos[2]) / 2
+
+    def elbows(self):
+        """Zgięcie łokci [stopnie]."""
+        return [float(np.degrees(self.data.qpos[self.model.joint("elbow_flexion" + s).qposadr[0]])) for s in ("_r", "_l")]
+
+    def _reset_data(self, noise):
+        self.held, self.tilt_worst = 0, 0.0
+        mujoco.mj_resetData(self.model, self.data)
+        self.data.qpos[:] = self.start_qpos
+        self.data.act[self.tense] = TENSE_LEVEL
+        if noise:
+            self.data.qvel[:] = self.np_random.normal(0, noise, self.model.nv)
+        mujoco.mj_forward(self.model, self.data)
+
+    def _obs(self):
+        d, dt = self.data, self.model.opt.timestep * self.frame_skip
+        activation = np.bincount(self.group, d.act) / np.bincount(self.group)
+        com = d.subtree_com[self.model.body("pelvis").id]
+        extra = np.r_[com - [0, 0, HEIGHT_BARS], self.held / HOLD]
+        return np.concatenate([d.qpos, d.qvel * dt, activation, extra]).astype(np.float32)
+
+    def step(self, action):
+        self.data.ctrl[:] = (np.clip(action, -1, 1)[self.group] + 1) / 2
+        pelvis = self.model.body("pelvis").id
+        before = self.data.subtree_com[pelvis].copy()
+        mujoco.mj_step(self.model, self.data, self.frame_skip)
+        mujoco.mj_forward(self.model, self.data)
+        speed = float(np.linalg.norm(self.data.subtree_com[pelvis] - before) / (self.model.opt.timestep * self.frame_skip))
+        unstable = (not np.isfinite(self.data.qpos).all() or any(w.number for w in self.data.warning)
+                    or float(np.abs(self.data.qvel).max()) > MAX_SPEED)
+        trunk, legs = self.tilt()
+        self.tilt_worst = max(self.tilt_worst, trunk, legs)
+        z = self.bottom_z if unstable else float(self._shoulder_z(self.data))
+        locked = not unstable and max(self.elbows()) <= LOCKOUT and z > self.top_z - 0.08
+        self.held = self.held + 1 if locked and speed < HOLD_SPEED else 0
+        success = self.held >= HOLD and self.tilt_worst <= UPRIGHT_LIMIT
+        reward = -float(np.clip((self.top_z - z) / (self.top_z - self.bottom_z), 0, 1))
+        reward -= max(trunk - 30, 0) / 30 + max(legs - 40, 0) / 30
+        reward -= 0.0 if locked else 0.1  # góra bez wyprostu to jeszcze nie góra
+        if success:
+            reward += self.success_bonus
+        elif unstable:
+            reward = -500.0
+        return self._obs(), reward, bool(success or unstable), False, {
+            "is_success": bool(success), "shoulder_z": z, "elbows": self.elbows(), "held": self.held,
+            "trunk": trunk, "legs": legs, "speed": speed}
+
+    def render(self, azimuth=130, elevation=-10):
+        if self._renderer is None:
+            self._renderer = mujoco.Renderer(self.model, 720, 540)
+        camera = mujoco.MjvCamera()
+        camera.lookat[:] = [0, 0, 1.35]
+        camera.distance, camera.elevation, camera.azimuth = 3.2, elevation, azimuth
+        option = mujoco.MjvOption()
+        option.tendongroup[:] = 1
+        self._renderer.update_scene(self.data, camera, option)
+        return self._renderer.render()
+
+
+gym.register("GymSimDip-v0", entry_point="gym_sim.dip_env:DipEnv", max_episode_steps=300)

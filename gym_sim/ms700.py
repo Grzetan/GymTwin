@@ -154,25 +154,26 @@ def load_spec():
     return spec, chin, hands, size
 
 
-def build_model(knee_kg=1.0, strength=None):
-    """Ciało 183 cm / 92 kg, drążek, ciężar przy kolanach. strength: mnożnik mięśni spoza skalibrowanych grup."""
-    spec, chin, hands, size = load_spec()
-    bar = spec.worldbody.add_body(name="HighBar", pos=BAR)
-    bar.add_geom(name="bar", type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[BAR_TOP - BAR[2], 0.6, 0],
-                 quat=[0.7071068, 0.7071068, 0, 0], contype=0, conaffinity=0, rgba=[0.5, 0.5, 0.55, 1])
-    for tibia in ("tibia_r", "tibia_l"):  # ciężar po połowie na każde kolano
-        if knee_kg > 0:
-            weight = spec.body(tibia).add_body(name=f"load_{tibia}", pos=[0.06 * size, 0, 0])
+def add_load(spec, kg, points):
+    """Ciężar po połowie na każdą goleń, w podanych punktach (układ goleni). Niewidoczne kule, żeby nie zasłaniały."""
+    for tibia, pos in zip(("tibia_r", "tibia_l"), points):
+        if kg > 0:
+            weight = spec.body(tibia).add_body(name=f"load_{tibia}", pos=pos)
             weight.add_geom(name=f"weight_{tibia}", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[0.02, 0, 0],
-                            mass=knee_kg / 2, contype=0, conaffinity=0, rgba=[0, 0, 0, 0])  # niewidoczna masa
+                            mass=kg / 2, contype=0, conaffinity=0, rgba=[0, 0, 0, 0])
+
+
+def add_grips(spec, bar):
+    """Po dwa zaczepy dłoni do przyrządu (ustawiane później, patrz attach_hands)."""
     for hand in ("hand_r", "hand_l"):
         for point in (0, 1):
             spec.add_equality(name=f"grip_{hand}_{point}", type=mujoco.mjtEq.mjEQ_CONNECT,
-                              objtype=mujoco.mjtObj.mjOBJ_BODY, name1=hand, name2="HighBar", active=False)
-    if knee_kg > 0:
-        _add_plate(spec, knee_kg)
+                              objtype=mujoco.mjtObj.mjOBJ_BODY, name1=hand, name2=bar, active=False)
+
+
+def finish_model(spec, strength=None):
+    """Wspólne dla ćwiczeń: nogi nieruchome, skalowanie masy, sztywne limity rąk, siła i narastanie pobudzenia."""
     _lock_legs(spec, XML)
-    spec.body("head_neck").add_site(name="chin", pos=chin, size=[0.012, 0, 0], rgba=[1, 0.1, 0.1, 1])
     model = spec.compile()
     scale_mass(model)
     for name in ARM:  # sztywne limity stawów ręki
@@ -187,7 +188,21 @@ def build_model(knee_kg=1.0, strength=None):
     factors[_leg_muscles(model)] = 0.0
     scale_strength(model, slice(None), factors)
     model.actuator_dynprm[:, 0] = ACTIVATION_TIME
-    return model, hands
+    return model
+
+
+def build_model(knee_kg=1.0, strength=None):
+    """Ciało 183 cm / 92 kg, drążek, ciężar przy kolanach. strength: mnożnik mięśni spoza skalibrowanych grup."""
+    spec, chin, hands, size = load_spec()
+    bar = spec.worldbody.add_body(name="HighBar", pos=BAR)
+    bar.add_geom(name="bar", type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[BAR_TOP - BAR[2], 0.6, 0],
+                 quat=[0.7071068, 0.7071068, 0, 0], contype=0, conaffinity=0, rgba=[0.5, 0.5, 0.55, 1])
+    add_load(spec, knee_kg, [[0.06 * size, 0, 0]] * 2)
+    add_grips(spec, "HighBar")
+    if knee_kg > 0:
+        _add_plate(spec, knee_kg)
+    spec.body("head_neck").add_site(name="chin", pos=chin, size=[0.012, 0, 0], rgba=[1, 0.1, 0.1, 1])
+    return finish_model(spec, strength), hands
 
 
 def _add_plate(spec, kg):

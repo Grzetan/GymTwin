@@ -140,3 +140,12 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   75 kg: 0 zaliczeń przez ok. 0,4 mln kroków i rozjazd (jak wcześniej na 80 kg) - to nie dowód braku siły.
 - **70 kg:** 2,84 s, broda 2,360 m (na styk), zaburzony start 3/10. Sieć 70 kg nie zalicza 75 kg (2,353 m).
 - 55 kg: 0,70 s, 10/10; ta sama sieć na 50 kg: 0,68 s, 10/10 (`50kg.mp4`).
+
+## Dip z obciążeniem: sam setup (2026-12-28, `gym_sim/dip_env.py`, `GymSimDip-v0`)
+- Poręcze 56 cm, chwyt neutralny, nogi proste, ciężar przy kostkach. Start w dole (bark 2 cm pod łokciem, mięśnie
+  pchające i obniżające łopatki napięte na 0,8), zaliczone: łokcie <= 12° przez 1 s bez bujania (`docs/dip_setup.png`).
+- **Nie trenowano**, `train.py` i `video.py` obsługują na razie tylko chin-up.
+- Na sztywno napięte mięśnie pchające wypychają się do góry (także z 40 kg), ale same nie utrzymują wyprostu.
+- **Siła pchania nieskalibrowana:** triceps, pierś i przód barku mają mnożniki z testów ciągnięcia (ok. x1,7-1,8).
+  Propozycje testów: french press leżąc, rozpiętki hantlami, wznos przodem.
+- Do decyzji właściciela: start w dole (teraz) czy pełne powtórzenie od góry (zejście i wyjście).
