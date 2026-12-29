@@ -156,10 +156,11 @@ class DipEnv(ChinUpEnv):
     Nagroda: co krok postęp - 1, gdzie postęp to 0..0,5 w zejściu i 0,5..1 w wyjściu; +10 za utrzymany wyprost.
     """
 
-    def __init__(self, ankle_kg=1.0, strength=None, render_mode=None, random_start=False):
+    def __init__(self, ankle_kg=1.0, strength=None, render_mode=None, random_start=False, leg_limit=LEG_LIMIT):
         # random_start (tylko trening): część prób zaczyna się w dole albo w połowie zejścia, żeby sieć poznała
         # wypychanie, zanim sama nauczy się schodzić. Sprawdzian i film zawsze zaczynają się od góry.
         self.random_start = random_start
+        self.leg_limit = leg_limit  # luźniej tylko w treningu; sprawdzian i film mają LEG_LIMIT
         self._start = None
         self.model, hands = build_dip_model(ankle_kg, strength)
         bottom = solve_pose(self.model, hands, bottom=True)
@@ -250,7 +251,7 @@ class DipEnv(ChinUpEnv):
         locked = not unstable and self.phase == 1 and max(self.elbows()) < LOCKOUT
         self.held = self.held + 1 if locked and speed < HOLD_SPEED else 0
         fallen = not unstable and (trunk > FALL_TRUNK or z < self.bottom_z - FALL_DROP)
-        swung = not unstable and legs > LEG_LIMIT
+        swung = not unstable and legs > self.leg_limit
         success = not fallen and not swung and self.held >= HOLD
         if self.phase:  # postęp z łokcia, który jest dalej od celu
             progress = 0.5 + 0.5 * float(np.clip((BEND - max(self.elbows())) / (BEND - LOCKOUT), 0, 1))
