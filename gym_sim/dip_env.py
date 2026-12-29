@@ -197,10 +197,10 @@ class DipEnv(ChinUpEnv):
         self._start = None
         if self.random_start:
             pick = self.np_random.random()
-            if pick < 0.3:
-                self._start = len(self.waypoints) - 1                    # na dole: tylko wypchnąć
-            elif pick < 0.6:
-                self._start = int(self.np_random.integers(2, len(self.waypoints) - 1))  # w połowie zejścia
+            if pick < 0.15:
+                self._start = len(self.waypoints) - 1              # na dole: tylko wypchnąć
+            elif pick < 0.65:
+                self._start = int(self.np_random.integers(1, 6))   # blisko góry: tu najtrudniej zacząć schodzić
         self._reset_data(noise=0.01)
         return self._obs(), {}
 
