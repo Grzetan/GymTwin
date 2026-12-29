@@ -244,8 +244,8 @@ if __name__ == "__main__":
             model.actor.mu.weight *= 0.01
             model.actor.mu.bias *= 0.0
             model.actor.log_std.weight *= 0.01
-            model.actor.log_std.bias.fill_(-2.5)
-        model.target_entropy = -2.0 * env.action_space.shape[0]
+            model.actor.log_std.bias.fill_(-1.5)
+        model.target_entropy = -1.0 * env.action_space.shape[0]
         fill_buffer(model)
         model.learning_starts = 0
     elif args.demo and not args.resume:

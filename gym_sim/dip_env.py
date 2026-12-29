@@ -41,8 +41,11 @@ HOLD_SPEED = 0.5       # i przy prędkości środka ciężkości poniżej [m/s];
 # W podporze człowiek jest już napięty; bez tego ciało opada, zanim mięśnie się włączą (100 ms).
 TENSE = ("TRIlong", "TRIlat", "TRImed", "PECM1", "PECM2", "PECM3", "DELT1", "CORB", "LD", "trap", "FCR", "FCU")
 TENSE_LEVEL = 0.5
-# Trening od przykładu: sieć dodaje poprawki do zapisanych napięć (akcja = przykład[t] + RESIDUAL * wyjście sieci).
-RESIDUAL = 0.5
+# Trening od przykładu: sieć dodaje poprawki do zapisanych napięć (akcja = przykład[t] + skala * wyjście sieci),
+# a nagroda co krok to bliskość zapisanego ruchu. Skala rośnie z ciężarem: przy 1 kg przykład wystarcza prawie sam.
+RESIDUAL, RESIDUAL_KG, RESIDUAL_MAX = 0.15, 0.01, 0.8
+TRACKED = ("elv_angle", "shoulder_elv", "shoulder_rot", "elbow_flexion", "pro_sup")
+SUCCESS_DEMO, FAILURE_DEMO = 100.0, -10.0  # sukces musi być wart więcej niż dalsze zbieranie punktów za śledzenie
 AFTER_DEMO = 75  # tyle kroków po końcu przykładu trwa próba (potem ucięta)
 
 
@@ -234,6 +237,17 @@ class DipEnv(ChinUpEnv):
             self.demo = np.load(demo)
             stored = Path(demo).with_name(Path(demo).stem + "_stany.npz")
             self.states = dict(np.load(stored)) if stored.exists() else None
+            self.residual = min(RESIDUAL + RESIDUAL_KG * (ankle_kg - 1), RESIDUAL_MAX)
+            names = [n + s for n in TRACKED for s in ("_r", "_l")] + ["pelvis_tilt"]
+            self.track = np.array([self.model.joint(n).qposadr[0] for n in names])
+            self.root = np.array([self.model.joint(n).qposadr[0] for n in ("pelvis_tx", "pelvis_ty")])
+            data = mujoco.MjData(self.model)  # położenie środka ciężkości w przykładzie
+            self.demo_com = []
+            for q in self.states["qpos"]:
+                data.qpos[:] = q
+                mujoco.mj_kinematics(self.model, data)
+                mujoco.mj_comPos(self.model, data)
+                self.demo_com.append(float(data.subtree_com[self.model.body("pelvis").id][0]))
         self._reset_data(noise=0.0)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, self._obs().shape, np.float32)
 
@@ -327,7 +341,7 @@ class DipEnv(ChinUpEnv):
 
     def step(self, action):
         if self.demo is not None:
-            action = self.demo[min(self.t, len(self.demo) - 1)] + RESIDUAL * np.asarray(action)
+            action = self.demo[min(self.t, len(self.demo) - 1)] + self.residual * np.asarray(action)
             self.t += 1
         self.data.ctrl[:] = (np.clip(action, -1, 1)[self.group] + 1) / 2
         pelvis = self.model.body("pelvis").id
@@ -357,10 +371,17 @@ class DipEnv(ChinUpEnv):
         reward -= max(trunk - 30, 0) / 30 + self.leg_weight * max(legs - 20, 0) / 20  # łagodne ostrzeżenie przed granicą nóg
         if self.phase and not locked:
             reward -= 0.1  # góra bez wyprostu to jeszcze nie góra
+        if self.demo is not None and not unstable:
+            k = min(self.t, len(self.states["qpos"]) - 1)
+            q = self.states["qpos"][k]
+            pose = np.exp(-np.mean((self.data.qpos[self.track] - q[self.track]) ** 2) / 0.05)
+            root = np.exp(-np.sum((self.data.qpos[self.root] - q[self.root]) ** 2) / 0.005)
+            balance = np.exp(-(self.balance() - self.demo_com[k]) ** 2 / 0.002)
+            reward = 0.4 * pose + 0.3 * root + 0.3 * balance
         if success:
-            reward += self.success_bonus
+            reward += SUCCESS_DEMO if self.demo is not None else self.success_bonus
         elif unstable or fallen or swung:
-            reward = FAILURE
+            reward = FAILURE_DEMO if self.demo is not None else FAILURE
         done = bool(success or unstable or fallen or swung)
         late = not done and self.demo is not None and self.t >= len(self.demo) + AFTER_DEMO
         return self._obs(), reward, done, late, {
