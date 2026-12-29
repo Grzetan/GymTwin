@@ -185,3 +185,12 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   W połowie treningu (ok. 3,6 mln kroków) z ugięcia 53° robił cały ruch przy nogach do 60°; na końcu już nie.
 - Wniosek: samym RL od zera trzy razy nie wyszło. Następny krok do decyzji: przykładowe zejście i wypchnięcie
   (jak `--demo` w chin-upie) jako start dla sieci.
+
+## Dip: ZNALEZIONE pełne powtórzenie wg zasad (2026-12-29, bez RL i bez RunPoda)
+- `demos/dip_ms700_1kg.npy` (+ `.json`, `.mp4`): start w podporze, łokcie 100°, powrót do prostych, 2,22 s,
+  nogi max 19°, tułów max 23°. Odtworzenie: `python scripts/video_dip_demo.py demos/dip_ms700_1kg.npy [--no-video]`.
+- Sposób: `scripts/dip_demo.py` (w każdym kroku napięcia grup z dynamiki odwrotnej, żeby iść po ścieżce z
+  `waypoints`; po przekroczeniu 90° sztywne wypchnięcie) + `scripts/dip_search.py` (CEM po ustawieniach, 4 rdzenie,
+  pierwsze zaliczenie po ok. 40 s, łącznie ok. 25 min).
+- **To ruch z otwartą pętlą:** z zaburzonym startem zalicza tylko 1/20. Do stabilnej wersji potrzebna sieć
+  zaczynająca od tego przykładu (`train.py --demo` obsługuje na razie tylko chin-up).
