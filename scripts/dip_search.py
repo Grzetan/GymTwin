@@ -14,13 +14,14 @@ import dip_demo
 from gym_sim.dip_env import DipEnv
 
 # nazwa: (dół, góra, start, czy w skali logarytmicznej)
-SPACE = {"down": (0.8, 4.0, 2.0, False), "up": (0.6, 4.0, 2.0, False), "pause": (0.0, 0.8, 0.2, False),
-         "deep": (0.72, 1.0, 0.85, False), "kp": (20, 600, 150, True), "damping": (0.4, 2.5, 1.0, True),
-         "weight": (0.05, 4.0, 0.5, True), "effort": (0.05, 5.0, 0.6, True), "lead": (1.0, 6.0, 4.0, False),
+SPACE = {"down": (0.6, 4.0, 1.5, False), "up": (0.6, 4.0, 1.5, False), "pause": (0.0, 0.8, 0.2, False),
+         "deep": (0.72, 1.0, 0.85, False), "kp": (20, 600, 100, True), "damping": (0.4, 2.5, 1.0, True),
+         "weight": (0.05, 8.0, 3.0, True), "effort": (0.02, 5.0, 0.1, True), "lead": (1.0, 6.0, 4.0, False),
          "tilt": (-0.35, 0.35, 0.0, False), "hip": (-0.4, 0.4, 0.0, False), "shoulder": (-0.4, 0.4, 0.0, False),
          "w_root": (0.01, 3.0, 0.2, True), "w_elbow": (0.2, 10, 2.0, True), "w_shoulder": (0.2, 10, 1.0, True),
          "w_leg": (0.1, 10, 1.0, True), "w_rest": (0.1, 10, 1.0, True),
-         "push": (0.3, 1.0, 0.85, False), "ramp": (0.0, 0.5, 0.1, False), "hold": (0.2, 1.0, 0.7, False)}
+         "push": (0.0, 1.0, 0.7, False), "ramp": (0.0, 0.5, 0.1, False),
+         "com": (0.3, 100, 10, True), "com_kp": (5, 300, 40, True), "com_x": (-0.04, 0.04, 0.0, False)}
 env = None
 
 
@@ -51,8 +52,9 @@ def evaluate(v):
              + 2 * min(worst["elbow"], 92) / 92 - max(worst["legs"] - 25, 0) / 20 - max(worst["trunk"] - 40, 0) / 40)
     if info["is_success"]:  # wśród zaliczonych wygrywa ładniejsze: tułów i nogi bliżej pionu
         score += 5 - max(worst["trunk"] - 25, 0) / 10 - max(worst["legs"] - 15, 0) / 15
+    score -= min(abs(env.balance()), 0.3) * 10  # kończy nad chwytem
     text = (f"postęp {info['progress']:.2f} faza {info['phase']} kroki {len(actions)} zgięcie {worst['elbow']:.0f} "
-            f"nogi {worst['legs']:.0f} tułów {worst['trunk']:.0f} held {info['held']}"
+            f"nogi {worst['legs']:.0f} tułów {worst['trunk']:.0f} held {info['held']} balans {100 * env.balance():+.0f} cm"
             + (" ZALICZONE" if info["is_success"] else " nogi!" if info["swung"] else " upadek" if info["fallen"] else ""))
     return float(score), actions if info["is_success"] or score > 0 else None, text
 

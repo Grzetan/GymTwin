@@ -12,7 +12,7 @@ import numpy as np
 from scipy.optimize import lsq_linear
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gym_sim.dip_env import DipEnv
+from gym_sim.dip_env import GRIP_TORQUE, GRIP_YAW, DipEnv
 
 ROOT = ("pelvis_tx", "pelvis_ty", "pelvis_tz", "pelvis_tilt", "pelvis_list", "pelvis_rotation")
 
@@ -27,8 +27,9 @@ def reference(env, deep):
 
 
 class Controller:
-    def __init__(self, env, kp=120.0, weight=0.3, effort=1.0, damping=1.0, scale=None, lead=4.0):
+    def __init__(self, env, kp=120.0, weight=0.3, effort=1.0, damping=1.0, scale=None, lead=4.0, com=10.0, com_kp=40.0, com_x=0.0):
         self.env, self.kp, self.kd, self.effort, self.lead = env, kp, 2 * np.sqrt(kp) * damping, effort, lead
+        self.com, self.com_kp, self.com_x = com, com_kp, com_x
         m = env.model
         self.n = env.action_space.shape[0]
         self.weight = np.full(m.nv, weight)
@@ -52,6 +53,24 @@ class Controller:
         torque = np.zeros((m.nv, self.n))
         np.add.at(torque.T, env.group, moment * gain[:, None])
         passive = d.qfrc_passive - d.qfrc_bias + moment.T @ bias
+        # dłoń na poręczy: moment od chwytu (z limitem) jest tym, czym sterownik może dociskać; dłoń ma się nie obracać
+        G, held, limit, jacr = [], [], [], np.zeros((3, m.nv))
+        velocity = np.zeros(6)
+        for hand, rest in env.grip_rest.items():
+            body = m.body(hand).id
+            mujoco.mj_jacBody(m, d, None, jacr, body)
+            error = d.xmat[body].reshape(3, 3) @ rest.T
+            angle = 0.5 * np.array([error[2, 1] - error[1, 2], error[0, 2] - error[2, 0], error[1, 0] - error[0, 1]])
+            mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, body, velocity, 0)
+            for axis, top in ((1, GRIP_TORQUE), (2, GRIP_YAW)):
+                G.append(jacr[axis].copy())
+                held.append(-200 * angle[axis] - 28 * velocity[axis])
+                limit.append(top)
+        G, held, limit = np.array(G), np.array(held), np.array(limit)
+        pelvis = m.body("pelvis").id
+        jcom = np.zeros((3, m.nv))
+        mujoco.mj_jacSubtreeCom(m, d, jcom, pelvis)
+        balance = self.com_kp * (self.com_x - d.subtree_com[pelvis][0]) - 2 * np.sqrt(self.com_kp) * (jcom[0] @ d.qvel)
         M = np.zeros((m.nv, m.nv))
         mujoco.mj_fullM(m, M, d.qM)
         J = d.efc_J.reshape(-1, m.nv) if d.efc_J.size == d.nefc * m.nv else None
@@ -59,26 +78,30 @@ class Controller:
             J = np.zeros((d.nefc, m.nv))
             mujoco.mju_sparse2dense(J, d.efc_J, d.efc_J_rownnz, d.efc_J_rowadr, d.efc_J_colind)
         rows = d.efc_type[: d.nefc] == mujoco.mjtConstraint.mjCNSTR_EQUALITY
-        J, pos = J[: d.nefc][rows], d.efc_pos[: d.nefc][rows]
+        J, aref = J[: d.nefc][rows], d.efc_aref[: d.nefc][rows]  # takie przyspieszenie więzów wymusza symulacja
         k = len(J)
         target = self.kp * (q_ref - d.qpos) + self.kd * (qd_ref - d.qvel)
         # niewiadome: przyspieszenia, siły w zaczepach i sprzężeniach, napięcia grup
         zero = np.zeros
         A = np.vstack([
-            np.hstack([M, -J.T, -torque]) * 3.0,                                    # równanie ruchu
-            np.hstack([J, zero((k, k)), zero((k, self.n))]) * 30.0,                 # zaczepy się nie ruszają
-            np.hstack([np.diag(self.weight), zero((m.nv, k)), zero((m.nv, self.n))]),  # śledzenie ścieżki
-            np.hstack([zero((self.n, m.nv + k)), np.eye(self.n) * self.effort]),     # mały wysiłek
-            np.hstack([zero((k, m.nv)), np.eye(k) * 1e-3, zero((k, self.n))]),
+            np.hstack([M, -J.T, -torque, -G.T]) * 3.0,                              # równanie ruchu
+            np.hstack([J, zero((k, k + self.n + 4))]) * 30.0,                       # zaczepy się nie ruszają
+            np.hstack([np.diag(self.weight), zero((m.nv, k + self.n + 4))]),        # śledzenie ścieżki
+            np.hstack([zero((self.n, m.nv + k)), np.eye(self.n) * self.effort, zero((self.n, 4))]),  # mały wysiłek
+            np.hstack([zero((k, m.nv)), np.eye(k) * 1e-3, zero((k, self.n + 4))]),
+            np.hstack([G * 10.0, zero((4, k + self.n + 4))]),                        # dłonie się nie obracają
+            np.hstack([zero((4, m.nv + k + self.n)), np.eye(4) * 0.02]),
+            np.r_[jcom[0] * self.com, zero(k + self.n + 4)][None],                     # równowaga: środek ciężkości nad chwytem
         ])
-        b = np.r_[passive * 3.0, (-40 * (J @ d.qvel) - 400 * pos) * 30.0, self.weight * target, zero(self.n), zero(k)]
+        b = np.r_[passive * 3.0, aref * 30.0, self.weight * target, zero(self.n), zero(k), 10.0 * held, zero(4), self.com * balance]
         # przyspieszenia i siły nie mają ograniczeń: eliminujemy je i zostaje zadanie tylko o napięciach (0..1)
         free, rest = A[:, : m.nv + k], A[:, m.nv + k :]
         q = np.linalg.qr(free)[0]
         rest, b = rest - q @ (q.T @ rest), b - q @ (q.T @ b)
         r_q, r = np.linalg.qr(rest)
-        sol = lsq_linear(r, r_q.T @ b, bounds=(0, 1), method="bvls", max_iter=300)
-        wanted = sol.x
+        sol = lsq_linear(r, r_q.T @ b, bounds=(np.r_[zero(self.n), -limit], np.r_[np.ones(self.n), limit]), method="bvls",
+                         max_iter=300)
+        wanted = sol.x[: self.n]
         now = np.bincount(env.group, d.act) / np.bincount(env.group)
         ctrl = np.clip(now + self.lead * (wanted - now), 0, 1)  # mięsień dochodzi z opóźnieniem 100 ms
         return 2 * ctrl - 1
@@ -89,9 +112,9 @@ def smooth(x):
     return x * x * (3 - 2 * x)
 
 
-def run(env, down=1.5, up=1.5, pause=0.2, deep=1.0, verbose=False, tilt=0.0, hip=0.0, shoulder=0.0, steps=400, push=1.0, ramp=0.1, hold=None, **gains):
-    """Zejście prowadzi sterownik. Gdy łokcie przekroczą 90°, mięśnie pchające napinają się do poziomu push (sztywno,
-    narastanie przez ramp sekund). hold: po wyproście poniżej tylu stopni ich napięcie (None = bez zmiany)."""
+def run(env, down=1.5, up=1.5, pause=0.2, deep=1.0, verbose=False, tilt=0.0, hip=0.0, shoulder=0.0, steps=400, push=1.0, ramp=0.1, **gains):
+    """Sterownik prowadzi cały ruch. Po przekroczeniu 90° mięśnie pchające dostają co najmniej poziom push
+    (narastanie przez ramp sekund), dopóki łokcie nie są prawie proste; potem znowu sam sterownik trzyma równowagę."""
     base, control = reference(env, deep), Controller(env, **gains)
     adr = lambda n: env.model.joint(n).qposadr[0]
 
@@ -113,21 +136,18 @@ def run(env, down=1.5, up=1.5, pause=0.2, deep=1.0, verbose=False, tilt=0.0, hip
 
     actions, worst = [], dict(elbow=0.0, legs=0.0, trunk=0.0)
     info, began = {}, time.time()
-    pushing, turned, locked, last = np.unique(env.group[env.tense]), None, False, None
+    pushing, turned, locked = np.unique(env.group[env.tense]), None, False
     for step in range(steps):
         t = (step + 1) * dt
         q, qd = path(s(t)), (path(s(t + dt)) - path(s(t - dt))) / (2 * dt)
         if turned is None and env.phase:
             turned = t
-        if turned is None:
-            a = control.action(q, qd)
-        else:  # wypchnięcie
-            locked = locked or (hold is not None and max(env.elbows()) < 8)
-            target = np.full(env.action_space.shape, -1.0)
-            target[pushing] = 2 * (hold if locked else push) - 1
-            mix = min((t - turned) / ramp, 1.0) if ramp > 0 else 1.0
-            a = (1 - mix) * last + mix * target if mix < 1 else target
-        last = a
+        a = control.action(q, qd)
+        if turned is not None:
+            locked = locked or max(env.elbows()) < 20
+            if not locked:
+                mix = min((t - turned) / ramp, 1.0) if ramp > 0 else 1.0
+                a[pushing] = np.maximum(a[pushing], 2 * push * mix - 1)
         _, _, done, _, info = env.step(a)
         actions.append(a)
         worst = dict(elbow=max(worst["elbow"], min(info["elbows"])), legs=max(worst["legs"], info["legs"]),

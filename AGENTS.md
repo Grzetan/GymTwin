@@ -194,3 +194,13 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   pierwsze zaliczenie po ok. 40 s, łącznie ok. 25 min).
 - **To ruch z otwartą pętlą:** z zaburzonym startem zalicza tylko 1/20. Do stabilnej wersji potrzebna sieć
   zaczynająca od tego przykładu (`train.py --demo` obsługuje na razie tylko chin-up).
+
+### Chwyt w dipie naprawiony: koniec "opierania o ścianę" (2026-12-29, zgłoszone przez właściciela)
+- Błąd: dwa zaczepy na dłoń blokowały przechył, dłonie przenosiły ok. 250 Nm i ruch z `demos/dip_ms700_1kg` kończył się
+  ze środkiem ciężkości 25-29 cm za chwytem. **Ten ruch i wszystkie wcześniejsze treningi dipa są przez to nieważne.**
+- Teraz: jeden punkt na dłoń + moment od zaciśniętej dłoni z limitem (`GRIP_TORQUE` 25 Nm, `GRIP_YAW` 15 Nm);
+  góra liczy się tylko przy środku ciężkości do 8 cm od chwytu (`BALANCE`). Pozy pośrednie liczone z nieruchomą dłonią.
+- Statycznie siły (bez zębatego) wystarcza na każdej głębokości, brakuje najwyżej kilku Nm na nadgarstkach przy 40-70°.
+- `dip_demo.py`/`dip_search.py` (poprawione: wiedzą o chwycie) **jeszcze nie znalazły powtórzenia**: balans trzyma
+  (1-3 cm), ale w zejściu łokcie składają się i ciało spada. Pomysł: sterowanie z przewidywaniem (próbowanie kilku
+  napięć w symulacji przed każdym krokiem) albo trening RL od nowa.

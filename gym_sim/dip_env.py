@@ -27,6 +27,13 @@ FALL_DROP = 0.15       # [m]
 FAILURE = -110.0
 # Trening zaostrza nogi etapami: (granica [stopnie], waga kary). Sprawdzian i film: ostatni etap.
 LEG_STAGES = ((60.0, 0.25), (50.0, 0.5), (40.0, 0.75), (LEG_LIMIT, 1.0))
+# Dłoń na poręczy trzyma w jednym punkcie, a obrotowi przeciwstawia się tylko z ograniczonym momentem: ok. 450 N na dłoń
+# i środek nacisku najwyżej ok. 5 cm od środka chwytu. Bez limitu ciało "opierało się o niewidzialną ścianę" (250 Nm).
+GRIP_TORQUE = 25.0     # [Nm] na dłoń, wokół osi poprzecznej (przechył w przód i w tył)
+GRIP_YAW = 15.0        # [Nm] na dłoń, wokół pionu
+GRIP_STIFF = 200.0     # [Nm/rad]
+GRIP_DAMP = 2.0        # [Nm s/rad]
+BALANCE = 0.08         # góra się liczy, gdy środek ciężkości jest w poziomie najwyżej tyle od chwytu [m]
 HOLD_SPEED = 0.5       # i przy prędkości środka ciężkości poniżej [m/s]; lekkie kołysanie nóg jest w porządku
 # W podporze człowiek jest już napięty; bez tego ciało opada, zanim mięśnie się włączą (100 ms).
 TENSE = ("TRIlong", "TRIlat", "TRImed", "PECM1", "PECM2", "PECM3", "DELT1", "CORB", "LD", "trap", "FCR", "FCU")
@@ -69,7 +76,7 @@ def build_dip_model(ankle_kg=1.0, strength=None):
     return finish_model(spec, strength, lock_legs=False), hands
 
 
-def solve_pose(model, hands, bottom, like=None):
+def solve_pose(model, hands, bottom, like=None, depth=None):
     """Poza z kinematyki: dłonie na poręczach, środek ciężkości nad chwytem; dół albo wyprost.
 
     like: poza, której skręt ramienia i przedramienia trzymać (przy prostym łokciu są dla dłoni zamienne)."""
@@ -80,6 +87,8 @@ def solve_pose(model, hands, bottom, like=None):
     elbow = ARM.index("elbow_flexion")
     root = [model.jnt_qposadr[model.joint(n).id] for n in ("pelvis_tx", "pelvis_ty", "pelvis_tilt")]
     lean_target = np.radians(25.0 if bottom else 8.0)  # tułów pochylony w przód
+    if depth is not None:  # poza pośrednia: część drogi od podporu (0) do dołu (1), łokieć zadany
+        lean_target = np.radians(8.0 + 17.0 * depth)
 
     def place(v):
         data.qpos[:] = model.qpos0
@@ -111,14 +120,19 @@ def solve_pose(model, hands, bottom, like=None):
         res.append(4 * (np.arctan2(trunk[0], trunk[2]) - lean_target))
         res.append(8 * data.subtree_com[model.body("pelvis").id][0])
         res.append(3 * (abs(bend[1]) - WIDTH - 0.02))  # łokcie nie rozjeżdżają się na boki
-        if bottom:
+        if depth is not None:
+            res.append(6 * (v[3 + elbow] - np.radians(3 + 107 * depth)))
+        elif bottom:
             res.append(20 * (shoulder[2] - (bend[2] - DEPTH)))
         else:
             res.append(3 * (v[3 + elbow] - np.radians(3)))
         res += list(0.02 * v[3:-1])
         legs = data.body("pelvis").xpos - (data.body("calcn_r").xpos + data.body("calcn_l").xpos) / 2
         res.append(4 * np.arctan2(legs[0], legs[2]))  # nogi wiszą pionowo (zgięcie w biodrach)
-        if like is not None:
+        if depth is not None:  # dłoń na poręczy się nie obraca: to samo ułożenie co w podporze
+            for hand in ("hand_r", "hand_l"):
+                res += list(6 * (data.body(hand).xmat - like.body(hand).xmat))
+        if like is not None and depth is None:
             for name in ("shoulder_rot", "pro_sup"):
                 res.append(1.5 * (v[3 + ARM.index(name)] - like.qpos[model.joint(name + "_r").qposadr[0]]))
         return np.array(res)
@@ -141,7 +155,9 @@ def attach_hands(model, data):
     bars = model.body("DipBars").id
     for hand, sign in (("hand_r", -1), ("hand_l", 1)):
         body = data.body(hand)
-        for point, offset in ((0, -0.03), (1, 0.03)):
+        model.eq_active0[model.equality(f"grip_{hand}_1").id] = 0
+        data.eq_active[model.equality(f"grip_{hand}_1").id] = 0
+        for point, offset in ((0, 0.0),):
             i = model.equality(f"grip_{hand}_{point}").id
             target = np.array([offset, sign * WIDTH, HEIGHT_BARS])
             model.eq_data[i][:6] = np.r_[body.xmat.reshape(3, 3).T @ (target - body.xpos), target - data.xpos[bars]]
@@ -173,8 +189,14 @@ class DipEnv(ChinUpEnv):
         self.top_qpos, self.top_z = top.qpos.copy(), float(self._shoulder_z(top))
         self.bottom_qpos, self.bottom_z = bottom.qpos.copy(), float(self._shoulder_z(bottom))
         attach_hands(self.model, top)
+        self.grip_rest = {h: top.body(h).xmat.reshape(3, 3).copy() for h in ("hand_r", "hand_l")}
         self.start_qpos = self.top_qpos
-        self.waypoints = self._descent(bottom.qpos.copy())
+        self.waypoints = [self.top_qpos]
+        previous = top
+        for depth in np.linspace(0, 1, 9)[1:]:
+            previous = solve_pose(self.model, hands, bottom=True, like=top, depth=float(depth))
+            self.waypoints.append(previous.qpos.copy())
+        self.bottom_z = float(self._shoulder_z(previous))
         self.data = mujoco.MjData(self.model)
         self.render_mode, self._renderer = render_mode, None
         self.group = muscle_groups(self.model)
@@ -191,20 +213,6 @@ class DipEnv(ChinUpEnv):
         """Zgięcie łokci [stopnie]."""
         return [float(np.degrees(self.data.qpos[self.model.joint("elbow_flexion" + s).qposadr[0]])) for s in ("_r", "_l")]
 
-    def _descent(self, bottom):
-        """Pozy od podporu (0) do dołu (1) z dłońmi na poręczach: interpolacja i dociągnięcie zaczepów."""
-        poses = []
-        data = mujoco.MjData(self.model)
-        for s in np.linspace(0, 1, 9):
-            data.qpos[:] = (1 - s) * self.top_qpos + s * bottom
-            couplings(self.model, data)
-            data.qvel[:] = 0
-            for _ in range(60):  # zaczepy przyciągają dłonie; prędkość zerowana, żeby ciało nie opadło
-                mujoco.mj_step(self.model, data)
-                data.qvel[:] = 0
-            poses.append(data.qpos.copy())
-        return poses
-
     def reset(self, *, seed=None, options=None):
         gym.Env.reset(self, seed=seed)
         self._start = None
@@ -218,6 +226,22 @@ class DipEnv(ChinUpEnv):
                 self._start = int(self.np_random.integers(1, 3))   # tuż przy górze: tu jeszcze nie rusza
         self._reset_data(noise=0.01)
         return self._obs(), {}
+
+    def grip_torques(self):
+        """Moment, którym poręcz (przez zaciśniętą dłoń) przeciwstawia się obrotowi dłoni; z limitem."""
+        d, velocity = self.data, np.zeros(6)
+        for hand, rest in self.grip_rest.items():
+            body = self.model.body(hand).id
+            error = d.xmat[body].reshape(3, 3) @ rest.T  # obrót od ułożenia przy chwycie
+            angle = 0.5 * np.array([error[2, 1] - error[1, 2], error[0, 2] - error[2, 0], error[1, 0] - error[0, 1]])
+            mujoco.mj_objectVelocity(self.model, d, mujoco.mjtObj.mjOBJ_BODY, body, velocity, 0)
+            torque = -GRIP_STIFF * angle - GRIP_DAMP * velocity[:3]
+            d.xfrc_applied[body, 4] = np.clip(torque[1], -GRIP_TORQUE, GRIP_TORQUE)
+            d.xfrc_applied[body, 5] = np.clip(torque[2], -GRIP_YAW, GRIP_YAW)
+
+    def balance(self):
+        """O ile środek ciężkości jest przed chwytem [m]."""
+        return float(self.data.subtree_com[self.model.body("pelvis").id][0])
 
     def set_legs(self, limit, weight):
         self.leg_limit, self.leg_weight = limit, weight
@@ -248,7 +272,9 @@ class DipEnv(ChinUpEnv):
         self.data.ctrl[:] = (np.clip(action, -1, 1)[self.group] + 1) / 2
         pelvis = self.model.body("pelvis").id
         before = self.data.subtree_com[pelvis].copy()
-        mujoco.mj_step(self.model, self.data, self.frame_skip)
+        for _ in range(self.frame_skip):
+            self.grip_torques()
+            mujoco.mj_step(self.model, self.data)
         mujoco.mj_forward(self.model, self.data)
         speed = float(np.linalg.norm(self.data.subtree_com[pelvis] - before) / (self.model.opt.timestep * self.frame_skip))
         unstable = (not np.isfinite(self.data.qpos).all() or any(w.number for w in self.data.warning)
@@ -258,7 +284,7 @@ class DipEnv(ChinUpEnv):
         z = self.bottom_z if unstable else float(self._shoulder_z(self.data))
         if not unstable and self.deep():
             self.phase = 1
-        locked = not unstable and self.phase == 1 and max(self.elbows()) < LOCKOUT
+        locked = not unstable and self.phase == 1 and max(self.elbows()) < LOCKOUT and abs(self.balance()) < BALANCE
         self.held = self.held + 1 if locked and speed < HOLD_SPEED else 0
         fallen = not unstable and (trunk > FALL_TRUNK or z < self.bottom_z - FALL_DROP)
         swung = not unstable and legs > self.leg_limit
