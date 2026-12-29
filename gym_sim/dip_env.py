@@ -31,6 +31,7 @@ LEG_STAGES = ((60.0, 0.25), (50.0, 0.5), (40.0, 0.75), (LEG_LIMIT, 1.0))
 # i środek nacisku najwyżej ok. 5 cm od środka chwytu. Bez limitu ciało "opierało się o niewidzialną ścianę" (250 Nm).
 GRIP_TORQUE = 25.0     # [Nm] na dłoń, wokół osi poprzecznej (przechył w przód i w tył)
 GRIP_YAW = 15.0        # [Nm] na dłoń, wokół pionu
+GRIP_ROLL = 10.0       # [Nm] na dłoń, wokół osi poręczy (tarcie zaciśniętej dłoni)
 GRIP_STIFF = 200.0     # [Nm/rad]
 GRIP_DAMP = 2.0        # [Nm s/rad]
 BALANCE = 0.08         # góra się liczy, gdy środek ciężkości jest w poziomie najwyżej tyle od chwytu [m]
@@ -236,6 +237,7 @@ class DipEnv(ChinUpEnv):
             angle = 0.5 * np.array([error[2, 1] - error[1, 2], error[0, 2] - error[2, 0], error[1, 0] - error[0, 1]])
             mujoco.mj_objectVelocity(self.model, d, mujoco.mjtObj.mjOBJ_BODY, body, velocity, 0)
             torque = -GRIP_STIFF * angle - GRIP_DAMP * velocity[:3]
+            d.xfrc_applied[body, 3] = np.clip(torque[0], -GRIP_ROLL, GRIP_ROLL)
             d.xfrc_applied[body, 4] = np.clip(torque[1], -GRIP_TORQUE, GRIP_TORQUE)
             d.xfrc_applied[body, 5] = np.clip(torque[2], -GRIP_YAW, GRIP_YAW)
 

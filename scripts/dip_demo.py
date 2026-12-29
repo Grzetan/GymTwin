@@ -12,7 +12,7 @@ import numpy as np
 from scipy.optimize import lsq_linear
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gym_sim.dip_env import GRIP_TORQUE, GRIP_YAW, DipEnv
+from gym_sim.dip_env import GRIP_ROLL, GRIP_TORQUE, GRIP_YAW, DipEnv
 
 ROOT = ("pelvis_tx", "pelvis_ty", "pelvis_tz", "pelvis_tilt", "pelvis_list", "pelvis_rotation")
 
@@ -62,7 +62,7 @@ class Controller:
             error = d.xmat[body].reshape(3, 3) @ rest.T
             angle = 0.5 * np.array([error[2, 1] - error[1, 2], error[0, 2] - error[2, 0], error[1, 0] - error[0, 1]])
             mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, body, velocity, 0)
-            for axis, top in ((1, GRIP_TORQUE), (2, GRIP_YAW)):
+            for axis, top in ((0, GRIP_ROLL), (1, GRIP_TORQUE), (2, GRIP_YAW)):
                 G.append(jacr[axis].copy())
                 held.append(-200 * angle[axis] - 28 * velocity[axis])
                 limit.append(top)
@@ -85,15 +85,15 @@ class Controller:
         zero = np.zeros
         A = np.vstack([
             np.hstack([M, -J.T, -torque, -G.T]) * 3.0,                              # równanie ruchu
-            np.hstack([J, zero((k, k + self.n + 4))]) * 30.0,                       # zaczepy się nie ruszają
-            np.hstack([np.diag(self.weight), zero((m.nv, k + self.n + 4))]),        # śledzenie ścieżki
-            np.hstack([zero((self.n, m.nv + k)), np.eye(self.n) * self.effort, zero((self.n, 4))]),  # mały wysiłek
-            np.hstack([zero((k, m.nv)), np.eye(k) * 1e-3, zero((k, self.n + 4))]),
-            np.hstack([G * 10.0, zero((4, k + self.n + 4))]),                        # dłonie się nie obracają
-            np.hstack([zero((4, m.nv + k + self.n)), np.eye(4) * 0.02]),
-            np.r_[jcom[0] * self.com, zero(k + self.n + 4)][None],                     # równowaga: środek ciężkości nad chwytem
+            np.hstack([J, zero((k, k + self.n + 6))]) * 30.0,                       # zaczepy się nie ruszają
+            np.hstack([np.diag(self.weight), zero((m.nv, k + self.n + 6))]),        # śledzenie ścieżki
+            np.hstack([zero((self.n, m.nv + k)), np.eye(self.n) * self.effort, zero((self.n, 6))]),  # mały wysiłek
+            np.hstack([zero((k, m.nv)), np.eye(k) * 1e-3, zero((k, self.n + 6))]),
+            np.hstack([G * 10.0, zero((6, k + self.n + 6))]),                        # dłonie się nie obracają
+            np.hstack([zero((6, m.nv + k + self.n)), np.eye(6) * 0.02]),
+            np.r_[jcom[0] * self.com, zero(k + self.n + 6)][None],                     # równowaga: środek ciężkości nad chwytem
         ])
-        b = np.r_[passive * 3.0, aref * 30.0, self.weight * target, zero(self.n), zero(k), 10.0 * held, zero(4), self.com * balance]
+        b = np.r_[passive * 3.0, aref * 30.0, self.weight * target, zero(self.n), zero(k), 10.0 * held, zero(6), self.com * balance]
         # przyspieszenia i siły nie mają ograniczeń: eliminujemy je i zostaje zadanie tylko o napięciach (0..1)
         free, rest = A[:, : m.nv + k], A[:, m.nv + k :]
         q = np.linalg.qr(free)[0]

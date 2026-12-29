@@ -204,3 +204,11 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - `dip_demo.py`/`dip_search.py` (poprawione: wiedzą o chwycie) **jeszcze nie znalazły powtórzenia**: balans trzyma
   (1-3 cm), ale w zejściu łokcie składają się i ciało spada. Pomysł: sterowanie z przewidywaniem (próbowanie kilku
   napięć w symulacji przed każdym krokiem) albo trening RL od nowa.
+
+### Dip: szukanie drzewem (2026-12-29, `scripts/dip_mpc.py`)
+- `dip_mpc.py` (wiele częściowych ruchów naraz, co 0,1 s różne ustawienia sterownika) znalazł pełne powtórzenie w ok.
+  6 min: `demos/dip_ms700_1kg.{npy,mp4}` (2,06 s, balans -6..+4 cm, koniec +0,3 cm). Z zaburzonym startem 0/20.
+- **Ten ruch jest sprzed `GRIP_ROLL`** (dłonie przetaczały się na poręczy do 69°); z obecnym kodem może nie zaliczać.
+  Dodany opór `GRIP_ROLL` 10 Nm, szukanie z nim trwa (`runs/dip_mpc2`).
+- W tym ruchu nadgarstek przez 72% czasu leży na granicy zakresu, przedramię -17..+18° od pionu. Propozycja (czeka na
+  właściciela): zablokować nadgarstki; przedramienia NIE przyspawać (dałoby dowolny moment w łokciu, jak "ściana").
