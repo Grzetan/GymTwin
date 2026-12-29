@@ -22,7 +22,11 @@ HOLD = 25              # przez tyle kroków z rzędu (0,5 s)
 LEG_LIMIT = 30.0       # nogi dalej od pionu kończą próbę jako niezaliczoną [stopnie]
 FALL_TRUNK = 60.0      # przewrócenie: tułów dalej od pionu [stopnie] albo barki dużo poniżej pozy "dół"
 FALL_DROP = 0.15       # [m]
-FAILURE = -250.0       # koniec próby po przewróceniu albo rozsypaniu fizyki: więcej niż zdyskontowany koszt całej próby
+# Koniec próby po przewróceniu, machnięciu nogami albo rozsypaniu fizyki. Tylko trochę więcej niż koszt stania w miejscu
+# (gamma 0.99 i -1 za krok to ok. -100), żeby próbowanie się opłacało. Przy -250 sieć wolała nie zaczynać zejścia.
+FAILURE = -110.0
+# Trening zaostrza nogi etapami: (granica [stopnie], waga kary). Sprawdzian i film: ostatni etap.
+LEG_STAGES = ((60.0, 0.25), (50.0, 0.5), (40.0, 0.75), (LEG_LIMIT, 1.0))
 HOLD_SPEED = 0.15      # i przy prędkości środka ciężkości poniżej [m/s]
 # W podporze człowiek jest już napięty; bez tego ciało opada, zanim mięśnie się włączą (100 ms).
 TENSE = ("TRIlong", "TRIlat", "TRImed", "PECM1", "PECM2", "PECM3", "DELT1", "CORB", "LD", "trap", "FCR", "FCU")
@@ -161,6 +165,7 @@ class DipEnv(ChinUpEnv):
         # wypychanie, zanim sama nauczy się schodzić. Sprawdzian i film zawsze zaczynają się od góry.
         self.random_start = random_start
         self.leg_limit = leg_limit  # luźniej tylko w treningu; sprawdzian i film mają LEG_LIMIT
+        self.leg_weight = 1.0
         self._start = None
         self.model, hands = build_dip_model(ankle_kg, strength)
         bottom = solve_pose(self.model, hands, bottom=True)
@@ -212,6 +217,9 @@ class DipEnv(ChinUpEnv):
         self._reset_data(noise=0.01)
         return self._obs(), {}
 
+    def set_legs(self, limit, weight):
+        self.leg_limit, self.leg_weight = limit, weight
+
     def deep(self):
         """Czy oba łokcie są zgięte ponad BEND."""
         return min(self.elbows()) > BEND
@@ -258,7 +266,7 @@ class DipEnv(ChinUpEnv):
         else:
             progress = 0.5 * float(np.clip(min(self.elbows()) / BEND, 0, 1))
         reward = progress - 1.0
-        reward -= max(trunk - 30, 0) / 30 + max(legs - 20, 0) / 20  # łagodne ostrzeżenie przed granicą nóg
+        reward -= max(trunk - 30, 0) / 30 + self.leg_weight * max(legs - 20, 0) / 20  # łagodne ostrzeżenie przed granicą nóg
         if self.phase and not locked:
             reward -= 0.1  # góra bez wyprostu to jeszcze nie góra
         if success:

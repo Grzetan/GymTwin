@@ -17,7 +17,7 @@ from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import SubprocVecEnv, VecNormalize
 
 from gym_sim.chinup_env import TARGET, ChinUpEnv
-from gym_sim.dip_env import DipEnv
+from gym_sim.dip_env import LEG_STAGES, DipEnv
 from feasibility import plan
 
 
@@ -78,12 +78,15 @@ class Progress(BaseCallback):
         super().__init__()
         self.out, self.every, self.args = out, every, args
         self.episodes, self.best, self.advance = [], -np.inf, False
+        saved = out / "leg_stage.txt"
+        self.stage = int(saved.read_text()) if saved.exists() else 0
 
     def _on_training_start(self):
         self.next = self.num_timesteps + self.every
         self.start, self.first = time.time(), self.num_timesteps
         self.advance = False
         if self.args.exercise == "dip":
+            self.training_env.env_method("set_legs", *LEG_STAGES[self.stage])
             self.eval_env = DipEnv(ankle_kg=self.args.knee_kg, strength=self.args.strength)
         else:
             self.eval_env = ChinUpEnv(knee_kg=self.args.knee_kg, strength=self.args.strength, upright=not self.args.free_style, target=self.args.target)
@@ -134,6 +137,15 @@ class Progress(BaseCallback):
                 self.best = score
                 (self.out / "best_height.txt").write_text(str(score))
                 save(self.model, self.out, "best")
+            # dip: nogi coraz ostrzej, gdy sieć zalicza przy obecnym etapie
+            if (self.args.exercise == "dip" and self.stage < len(LEG_STAGES) - 1 and len(recent) >= 100
+                    and np.mean([s for s, _ in recent]) >= self.args.leg_advance):
+                save(self.model, self.out, f"legs_{LEG_STAGES[self.stage][0]:g}")
+                self.stage += 1
+                (self.out / "leg_stage.txt").write_text(str(self.stage))
+                self.training_env.env_method("set_legs", *LEG_STAGES[self.stage])
+                self.episodes = []
+                print(f"=== nogi: granica {LEG_STAGES[self.stage][0]:g}°, waga kary {LEG_STAGES[self.stage][1]:g} ===", flush=True)
             # następny ciężar: model radzi sobie i w treningu, i w próbie bez losowości
             mastered = len(recent) >= 100 and np.mean([s for s, _ in recent]) >= self.args.advance and success
             raise_target = any(t > self.args.target for t in self.args.target_ladder)
@@ -165,8 +177,7 @@ def make_env(strength, knee_kg, upright, target=TARGET, exercise="chinup"):
     import gym_sim.chinup_env  # noqa: F401  (rejestruje środowisko w procesie potomnym)
     import gym_sim.dip_env  # noqa: F401
     if exercise == "dip":
-        limit = float(os.environ.get("DIP_LEG_LIMIT", 30))
-        return TrackHeight(gym.make("GymSimDip-v0", strength=strength, ankle_kg=knee_kg, random_start=True, leg_limit=limit))
+        return TrackHeight(gym.make("GymSimDip-v0", strength=strength, ankle_kg=knee_kg, random_start=True))
     return TrackHeight(gym.make("GymSimChinUp-v0", strength=strength, knee_kg=knee_kg, upright=upright, target=target))
 
 
@@ -193,6 +204,7 @@ if __name__ == "__main__":
     parser.add_argument("--buffer", type=int, default=1_000_000)
     parser.add_argument("--eval-every", type=int, default=100_000)
     parser.add_argument("--target", type=float, default=TARGET, help="wysokość brody do zaliczenia [m]")
+    parser.add_argument("--leg-advance", type=float, default=0.5, help="dip: udział zaliczeń, przy którym granica nóg się zaostrza")
     parser.add_argument("--demo", help="ruch startowy z feasibility.py (.npy), tylko dla nowego treningu")
     args = parser.parse_args()
     out = Path(args.resume or args.out)
