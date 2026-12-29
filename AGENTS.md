@@ -168,3 +168,11 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - Pozy startowe mają teraz zgięte biodra, żeby nogi wisiały pionowo (wcześniej do 41° w dole). Z dołu da się wypchnąć
   i zaliczyć sztywnym napięciem mięśni. **Sieci z tymi zasadami jeszcze nie trenowano**; `models/dip_ms700_1kg` jest
   sprzed zmiany (nogi do ok. 80°).
+
+### Trening dipa z nowymi zasadami (2026-12-29, `models/dip_ms700_zasady/`, 1 kg): NIE zalicza
+- RunPod RTX 4090, ok. 1,03 $, ok. 2,4 mln kroków (saldo po: 14,90 $).
+- **Od góry nie schodzi** (stoi z prostymi łokciami). Z dołu wypycha i zalicza tylko przy nogach do 60°
+  (`wypchniecie_z_dolu.mp4`); przy 30° wg zasad niezaliczone (nogi 31° od razu).
+- **Prawdopodobna przyczyna (z rachunku, niesprawdzona treningiem):** `gamma=0.99` i -1 za krok, więc stanie kosztuje
+  w przybliżeniu -100, a nieudana próba -250. Sieci opłaca się nie ruszać. Do sprawdzenia: `FAILURE` ok. -110.
+- Próbowane: granica nóg 60° tylko w treningu (`DIP_LEG_LIMIT=60`); zaliczenia w treningu do 33%, od góry bez zmian.
