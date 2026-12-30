@@ -249,6 +249,10 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   nadgarstki (`scripts/handstand_balance.py`): **stoi 10 s**; zapas na pchnięcie mały. Stałe napięcie: upadek po 2 s.
 - Punkty podparcia obniżone o 3,7 cm (pięta) i 1,7 cm (palce), żeby kości dłoni nie wchodziły pod ziemię (zgłoszone
   przez właściciela). Ścięgna palców (tylko linie, bez obrócenia z kośćmi) nadal schodzą do 9 cm pod podłogę.
+- **Długa próba "posągu" (2026-12-30):** stawy zablokowane, nadgarstki na mięśniach: bez zmęczenia stoi 600 s (limit
+  próby), także z lekkimi pchnięciami co 5 s; ze zmęczeniem (Frey-Law, sterownik napina mocniej) 126-132 s (zginacze
+  55% zmęczone). To mierzy tylko nadgarstki, a ich siła nie jest skalibrowana. **Z wolnymi stawami bez sieci nie stoi:**
+  sterownik z `scripts/handstand.py` (8 wariantów ustawień) upada po 1,0-1,6 s, nogi od razu odjeżdżają do ok. 45°.
 - Poza (`docs/handstand_poza.png`): świeca (tułów 0°, nogi 4°, łokcie 0°), statycznie 0 mięśni > 0,9.
 - Środowisko: lewa = prawa; akcja to poprawka do napięć trzymających pozę; odruch na rozciąganie; koniec też przy
   rozjechanych/zgiętych nogach i oderwanych dłoniach; kości przedramienia mają 2,5 cm zapasu w "dotyku". Bez sieci
