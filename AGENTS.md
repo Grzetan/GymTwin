@@ -242,7 +242,8 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - **Poza istnieje** (`docs/handstand_poza.png`): nadgarstek 27° z 34°, ciało pionowo, środek ciężkości nad dłońmi,
   wzrok 60° w dół. Statycznie siły wystarcza (błąd 0 Nm, śr. napięcie 0,11; 50 z 700 mięśni > 0,9; przy szyi 29°
   było 0,06 i 26, przyczyna różnicy niezbadana).
-- Zmęczenie (jeszcze nie ma w kodzie): w treningu od początku losowo osłabiać mięśnie i podawać to sieci, potem model
-  zmęczenia z testów izometrycznych do odmowy (nie z czasu stania na rękach).
+- Zmęczenie: `gym_sim/fatigue.py` ze standardowymi F/R z literatury (Frey-Law 2012); przy 50% maksa puszcza po
+  barki 58 s, łokieć 116 s, nadgarstek 106 s. Jeszcze niepodłączone do handstandu. Decyzja właściciela: najpierw
+  standard, potem jego testy. W treningu losowo osłabiać mięśnie i podawać to sieci (nie czas stania do kalibracji).
 - **Utrzymanie w ruchu jeszcze NIE pokazane:** sterownik bez sieci (sprawdzony przy szyi 29° i 100 ms) przewraca się po ok. 1 s (nogi składają się w
   biodrach). Możliwa przyczyna: zakłada 8 punktów kontaktu, a dotyka 4. Treningu i środowiska RL jeszcze nie ma.
