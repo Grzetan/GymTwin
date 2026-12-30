@@ -138,7 +138,7 @@ def render(job):
             recent = next((f[4] for f in reversed(frames[max(0, index - first - FPS // 2): index - first + 1]) if f[4]), 0.0)
             if recent:
                 side = 1 if recent > 0 else -1
-                tip, y = WIDTH // 2 - side * 110, 640
+                tip, y = WIDTH // 2 - side * 110, 760
                 draw.line([tip - side * 130, y, tip - side * 30, y], fill=(200, 30, 30), width=18)
                 draw.polygon([(tip, y), (tip - side * 45, y - 30), (tip - side * 45, y + 30)], fill=(200, 30, 30))
             writer.append_data(np.asarray(image))
