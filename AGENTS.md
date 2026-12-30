@@ -260,3 +260,13 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - Środowisko: lewa = prawa; akcja to poprawka do napięć trzymających pozę; odruch na rozciąganie; koniec też przy
   rozjechanych/zgiętych nogach i oderwanych dłoniach; kości przedramienia mają 2,5 cm zapasu w "dotyku". Bez sieci
   ok. 1,25 s. **Sieci po poprawce jeszcze nie trenowano.**
+
+### Trening handstandu z wolnym ciałem (2026-12-30, `models/handstand_ms700_rusztowanie/`): jeszcze NIE stoi sam
+- Właściciel: film z zablokowanymi stawami wygląda martwo; ma balansować całe ciało i upaść ze zmęczenia.
+- Dwie zmiany: ręczny **odruch równowagi w nadgarstkach** (`HandstandEnv.balance`) i **rusztowanie** (sprężyny w stawach
+  poza nadgarstkami, `assist` 1 = 600 Nm/rad), zmniejszane etapami (`STAGES`). Bez sieci z pomocą >= 8% stoi 10 s.
+- RunPod RTX 4090, ok. 2,16 $ (saldo po: 9,14 $), ok. 1,6 mln kroków. Etap 4% zaliczony w 77% prób, ale przeskok do 0%
+  dał ok. 1,5 s. Wznowienie od `best_etap6` z etapami 3 / 2 / 1,2 / 0,6 / 0% miało za mało czasu (15 min).
+- Wynik: **bez pomocy 1,6-1,7 s**; z pomocą 4% 12-15 s, ze zmęczeniem 9-18 s. Następny krok: wznowić `last` na dłużej
+  (`train_handstand.py --resume`, bufor doświadczeń się nie zachował).
+
