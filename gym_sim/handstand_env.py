@@ -35,7 +35,8 @@ FLOOR_GAP = 0.005      # niżej = dotyka ziemi [m]
 SECONDS = 10.0         # długość próby w treningu
 ASSIST_STIFFNESS, ASSIST_DAMPING = 600.0, 30.0  # [Nm/rad], [Nm s/rad] przy assist = 1
 # (rusztowanie, największe losowe osłabienie): najpierw znika pomoc w stawach, potem rośnie osłabienie
-STAGES = ((1.0, 0.0), (0.6, 0.0), (0.4, 0.0), (0.25, 0.0), (0.15, 0.0), (0.08, 0.0), (0.04, 0.0), (0.0, 0.0),
+STAGES = ((1.0, 0.0), (0.6, 0.0), (0.4, 0.0), (0.25, 0.0), (0.15, 0.0), (0.08, 0.0), (0.04, 0.0),
+          (0.03, 0.0), (0.02, 0.0), (0.012, 0.0), (0.006, 0.0), (0.0, 0.0),
           (0.0, 0.15), (0.0, 0.3), (0.0, 0.5))
 
 
