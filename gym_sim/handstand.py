@@ -17,7 +17,7 @@ HAND_TILT = 85.0        # [stopnie] podparcie obrócone względem nadgarstka: st
 # płasko jak przy ok. 110° wyprostu od zera modelu (nadgarstek w pozie -28°) (poza zakresem ścięgna modelu tracą ramię siły, więc zakresu nie poszerzamy)
 COM_FROM_HEEL = 0.03    # [m] środek ciężkości w pozie tyle przed piętą dłoni (mniejszy moment w nadgarstku niż na środku)
 ACTIVATION = 0.06       # [s]
-HAND_SCALE = 1.6        # podparcie 13 cm (w modelu 8 cm): dwa razy większy zapas na pchnięcie; zgoda właściciela
+HAND_SCALE = 1.0        # dłoń w rozmiarze modelu (decyzja właściciela: mała wystarcza); > 1 wydłuża podparcie
 HEELS = 0.13            # rozstaw pięt przy nogach razem [m]
 # punkty podparcia prawej dłoni w pozie zerowej oryginalnego modelu (świat): pięta dłoni i opuszki zgiętych palców
 # (dłoń modelu jest sztywna i ma palce lekko zgięte, stąd baza podparcia krótsza niż u płaskiej dłoni)

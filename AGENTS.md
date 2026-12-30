@@ -241,12 +241,13 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   0,5, sieć je widzi). Szyja do 70° (oczy na ziemię), pobudzenie 60 ms (tylko handstand).
 - **Błąd naprawiony:** pierwsza poza i pierwszy trening miały dłonie spodem DO GÓRY (nic tego nie wymagało), więc
   zginacze unosiły palce. `models/handstand_ms700/` i tamte liczby są nieważne. Sprawdzać zawsze orientację dłoni.
-- Dłoń płasko wymaga ok. 110° wyprostu od zera modelu, a ścięgna nadgarstka działają tylko ok. ±34-50° (przy 72° 7 Nm,
-  przy 85° moment się odwraca). Dlatego zakres stawu zostaje, a **podparcie i kości dłoni obrócone o 85°**
-  (`HAND_TILT`); w pozie nadgarstek -28°, zginacze 47 Nm, potrzeba 23 Nm na rękę.
-- Dłoń powiększona (zgoda właściciela): `HAND_SCALE = 1.6`, podparcie 13 cm (w modelu 8). Test z zablokowanym ciałem,
-  sterowane tylko nadgarstki (`scripts/handstand_balance.py`): **stoi 10 s**, także z dłonią 1,0; pchnięcie 0,08 m/s
-  (1,0) i 0,12 m/s (1,6 i 2,2). Ze stałym napięciem w nadgarstkach upada po 1,8 s.
+- Dłoń płasko pod pionowym przedramieniem wymagałaby ok. 72° wyprostu w stawie, a ścięgna nadgarstka działają tylko
+  ok. ±34-50° (przy 72° 7 Nm z potrzebnych 24, przy 85° moment się odwraca). Dlatego zakres stawu zostaje, a
+  **podparcie i kości dłoni obrócone względem nadgarstka** (`HAND_TILT = 85`); w pozie staw -28°, zginacze 47 Nm
+  (nieskalibrowane), potrzeba 23 Nm na rękę.
+- **Rozmiar dłoni z modelu** (`HAND_SCALE = 1.0`, decyzja właściciela). Test z zablokowanym ciałem, sterowane tylko
+  nadgarstki (`scripts/handstand_balance.py`): **stoi 10 s**; pchnięcie 0,08-0,12 m/s (przy 1,6: 0,12). Ze stałym
+  napięciem w nadgarstkach upada po 1,8 s.
 - Poza (`docs/handstand_poza.png`): świeca (tułów 0°, nogi 4°, łokcie 0°), statycznie 0 mięśni > 0,9.
 - Środowisko: lewa = prawa; akcja to poprawka do napięć trzymających pozę; odruch na rozciąganie; koniec też przy
   rozjechanych/zgiętych nogach i oderwanych dłoniach; kości przedramienia mają 2,5 cm zapasu w "dotyku". Bez sieci
