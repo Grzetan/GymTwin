@@ -253,6 +253,9 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   próby), także z lekkimi pchnięciami co 5 s; ze zmęczeniem (Frey-Law, sterownik napina mocniej) 126-132 s (zginacze
   55% zmęczone). To mierzy tylko nadgarstki, a ich siła nie jest skalibrowana. **Z wolnymi stawami bez sieci nie stoi:**
   sterownik z `scripts/handstand.py` (8 wariantów ustawień) upada po 1,0-1,6 s, nogi od razu odjeżdżają do ok. 45°.
+- **Film `demos/handstand_balans.mp4`** (`scripts/handstand_video.py --no-fatigue --seconds 125`): 125 s na rękach,
+  szturchnięcia 50 N przez 0,2 s co 6 s, sterownik kp 30 / kd 10, stawy zablokowane, bez zmęczenia. Właściciel: w kadrze
+  tylko timer. Sterownik mierzy wychylenie względem dłoni (dłonie po szturchnięciu lekko się przesuwają).
 - Poza (`docs/handstand_poza.png`): świeca (tułów 0°, nogi 4°, łokcie 0°), statycznie 0 mięśni > 0,9.
 - Środowisko: lewa = prawa; akcja to poprawka do napięć trzymających pozę; odruch na rozciąganie; koniec też przy
   rozjechanych/zgiętych nogach i oderwanych dłoniach; kości przedramienia mają 2,5 cm zapasu w "dotyku". Bez sieci
