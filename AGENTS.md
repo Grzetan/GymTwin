@@ -233,3 +233,12 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   30, 40 kg (`demos/dip_ms700_{10,20,30,40}kg.npy`, film 40 kg). Większych nie sprawdzano. Zaburzony start 1-4/20
   (otwarta pętla). Film z sieci/innym ciężarem: `video_dip_demo.py ... --kg N [--model ...]`.
 - Siła pchania nadal nieskalibrowana: 40 kg nie jest przewidywaniem dla właściciela.
+
+## Handstand: test, czy ludzik w ogóle może stać (2026-12-30, `gym_sim/handstand.py`, `scripts/handstand.py`)
+- Pomysł właściciela na trzecią rolkę (najpierw rolki z dipa i podciągania). Zmęczenie mięśni dopiero później.
+- Model bez zmian i bez blokad (decyzja właściciela); dłonie na zwykłym kontakcie (pięta i zgięte palce, baza ok. 8 cm).
+- **Poza istnieje** (`docs/handstand_poza.png`): nadgarstek 28° z 34°, ciało pionowo, środek ciężkości nad dłońmi,
+  szyja odchylona 29° (maks.; decyzja właściciela: wzrok w stronę dłoni). Statycznie siły wystarcza (błąd 0 Nm,
+  śr. napięcie 0,06; 26 z 700 mięśni > 0,9).
+- **Utrzymanie w ruchu jeszcze NIE pokazane:** sterownik bez sieci przewraca się po ok. 1 s (nogi składają się w
+  biodrach). Możliwa przyczyna: zakłada 8 punktów kontaktu, a dotyka 4. Treningu i środowiska RL jeszcze nie ma.
