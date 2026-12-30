@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Trening stania na rękach (SAC). Osłabienie mięśni rośnie etapami, gdy sieć ustaje przy obecnym.
+"""Trening stania na rękach (SAC). Etapy (STAGES): najpierw znika rusztowanie w stawach, potem rośnie osłabienie
+mięśni; następny etap, gdy sieć ustaje przy obecnym.
 
 python scripts/train_handstand.py --out runs/hs [--steps 3000000] [--resume runs/hs] [--hours 2]
 W katalogu: last.zip/last_norm.pkl, best_etapN.* (najdłużej stojąca przy etapie N), progress.csv.
@@ -16,7 +17,7 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import SubprocVecEnv, VecNormalize
 
-from gym_sim.handstand_env import WEAK_STAGES, HandstandEnv
+from gym_sim.handstand_env import STAGES, HandstandEnv
 from train import fill_buffer, save
 
 
@@ -25,9 +26,10 @@ def make_env():
     return HandstandEnv()
 
 
-def trial(env, model, normalizer, weak):
+def trial(env, model, normalizer, weak, assist):
     """Próba bez losowości: (sekundy, średnie odchylenie od pionu)."""
     env.reset(seed=0)
+    env.set_assist(assist)
     env._reset_data(0.0, np.full(5, weak))
     obs, tilt = env._obs(), []
     while True:
@@ -47,12 +49,12 @@ class Progress(BaseCallback):
         self.episodes, self.best = [], 0.0
 
     def _on_training_start(self):
-        self.training_env.env_method("set_weak", WEAK_STAGES[self.stage])
+        self.training_env.env_method("set_stage", self.stage)
         self.eval_env = HandstandEnv(seconds=30)
         self.next, self.start, self.first = self.num_timesteps + self.every, time.time(), self.num_timesteps
         csv = self.out / "progress.csv"
         if not csv.exists():
-            csv.write_text("kroki,kroki_na_s,etap,ustane_10s_proc,sredni_czas_s,test_swiezy_s,test_oslabiony_s,odchylenie_st\n")
+            csv.write_text("kroki,kroki_na_s,etap,pomoc,ustane_10s_proc,sredni_czas_s,test_etapu_s,test_bez_pomocy_s,odchylenie_st\n")
 
     def _on_step(self):
         self.episodes += [(i["is_success"], i["stood"]) for i in self.locals["infos"] if "episode" in i]
@@ -60,25 +62,27 @@ class Progress(BaseCallback):
             return True
         self.next += self.every
         recent, self.episodes = self.episodes[-200:] or [(False, 0.0)], self.episodes[-200:]
-        fresh, tilt, reason = trial(self.eval_env, self.model, self.model.get_vec_normalize_env(), 0.0)
-        weak = trial(self.eval_env, self.model, self.model.get_vec_normalize_env(), WEAK_STAGES[self.stage])[0]
+        assist, weakness = STAGES[self.stage]
+        normalizer = self.model.get_vec_normalize_env()
+        here, tilt, reason = trial(self.eval_env, self.model, normalizer, weakness, assist)
+        alone = trial(self.eval_env, self.model, normalizer, 0.0, 0.0)[0]  # bez rusztowania i osłabienia
         success = 100 * np.mean([s for s, _ in recent])
         row = (self.num_timesteps, round((self.num_timesteps - self.first) / (time.time() - self.start)), self.stage,
-               round(success, 1), round(float(np.mean([t for _, t in recent])), 2), fresh, weak, round(tilt, 1))
+               assist, round(success, 1), round(float(np.mean([t for _, t in recent])), 2), here, alone, round(tilt, 1))
         with open(self.out / "progress.csv", "a") as f:
             f.write(",".join(map(str, row)) + "\n")
-        print(f"kroki {row[0]:>9} | {row[1]}/s | osłabienie do {WEAK_STAGES[self.stage]:g} | ustane {row[3]}% śr. {row[4]} s | "
-              f"test świeży {fresh} s ({tilt:.1f}° od pionu{', ' + reason if reason else ''}) osłabiony {weak} s", flush=True)
+        print(f"kroki {row[0]:>9} | {row[1]}/s | etap {self.stage}: pomoc {assist:g}, osłabienie {weakness:g} | ustane {row[4]}% "
+              f"śr. {row[5]} s | test {here} s ({tilt:.1f}° od pionu{', ' + reason if reason else ''}) | BEZ POMOCY {alone} s", flush=True)
         save(self.model, self.out, "last")
-        if fresh + weak >= self.best:
-            self.best = fresh + weak
+        if here + alone >= self.best:
+            self.best = here + alone
             save(self.model, self.out, f"best_etap{self.stage}")
-        if self.stage < len(WEAK_STAGES) - 1 and len(recent) >= 100 and success >= 100 * self.advance:
+        if self.stage < len(STAGES) - 1 and len(recent) >= 100 and success >= 100 * self.advance:
             self.stage += 1
             (self.out / "stage.txt").write_text(str(self.stage))
-            self.training_env.env_method("set_weak", WEAK_STAGES[self.stage])
+            self.training_env.env_method("set_stage", self.stage)
             self.episodes, self.best = [], 0.0
-            print(f"=== etap {self.stage}: osłabienie do {WEAK_STAGES[self.stage]:g} ===", flush=True)
+            print(f"=== etap {self.stage}: pomoc {STAGES[self.stage][0]:g}, osłabienie do {STAGES[self.stage][1]:g} ===", flush=True)
         return not self.hours or time.time() - self.start < 3600 * self.hours
 
 

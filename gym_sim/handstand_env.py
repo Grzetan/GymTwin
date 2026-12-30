@@ -5,6 +5,10 @@ Akcja w [-1, 1] (lewa = prawa): poprawka do napięć, które trzymają pozę w b
 osłabionych mięśniach napięcie bazowe rośnie o tyle, żeby siła była ta sama (o ile starcza).
 Odruch na rozciąganie (jak rdzeniowy u człowieka, bez opóźnienia): mięsień wydłużany ponad długość ze startu
 napina się mocniej. Bez niego i bez sieci ludzik przewraca się po 0,4 s, z nim po ok. 1,2 s.
+Odruch równowagi w nadgarstkach (napisany ręcznie, nie wyuczony): środek ciężkości ucieka w palce = mocniej zginacze.
+Ten sam sterownik utrzymał "posąg" (scripts/handstand_balance.py). Sieć dokłada poprawki, także do nadgarstków.
+Rusztowanie (assist, tylko w treningu): sprężyny w stawach poza nadgarstkami ciągną do pozy startowej; 1 = pełne,
+0 = brak. Trening zmniejsza je etapami do zera (scripts/train_handstand.py); gotowa sieć stoi bez pomocy.
 live_fatigue: zamiast stałego losowego osłabienia mięśnie męczą się w trakcie próby (do filmu i pomiaru czasu).
 Osłabienie: w każdej próbie losowe dla każdej okolicy (gym_sim/fatigue.py), od 0 do max_weak; sieć je widzi.
 """
@@ -19,6 +23,9 @@ from gym_sim.fatigue import RATES, Fatigue, regions
 from gym_sim.handstand import RADIUS, build_model, contact_ids
 
 STANCE = Path(__file__).with_name("handstand_stance.npz")  # poza i napięcia: scripts/handstand.py --save
+BALANCE_KP, BALANCE_KD = 30.0, 10.0  # odruch równowagi: [1/m], [s/m]
+FLEXORS = ("FCR", "FCU", "PL_", "FDS", "FDP", "FPL")
+EXTENSORS = ("ECR", "ECU", "EDC", "EDM", "EIP", "EPL", "EPB", "APL")
 MAX_TILT = 30.0        # [stopnie]
 REFLEX_LENGTH, REFLEX_SPEED = 15.0, 1.0
 MAX_APART = 0.35       # pięty dalej od siebie = koniec [m]
@@ -26,14 +33,17 @@ MAX_KNEE = 45.0        # [stopnie]
 FOREARM_SLACK = 0.025  # końce kości przedramienia przy nadgarstku sięgają ok. 1,7 cm pod dłoń (tam u człowieka jest jej pięta)
 FLOOR_GAP = 0.005      # niżej = dotyka ziemi [m]
 SECONDS = 10.0         # długość próby w treningu
-WEAK_STAGES = (0.0, 0.15, 0.3, 0.5)  # największe losowe osłabienie (część siły)
+ASSIST_STIFFNESS, ASSIST_DAMPING = 600.0, 30.0  # [Nm/rad], [Nm s/rad] przy assist = 1
+# (rusztowanie, największe losowe osłabienie): najpierw znika pomoc w stawach, potem rośnie osłabienie
+STAGES = ((1.0, 0.0), (0.6, 0.0), (0.4, 0.0), (0.25, 0.0), (0.15, 0.0), (0.08, 0.0), (0.04, 0.0), (0.0, 0.0),
+          (0.0, 0.15), (0.0, 0.3), (0.0, 0.5))
 
 
 class HandstandEnv(gym.Env):
     metadata = {"render_modes": ["rgb_array"], "render_fps": 50}
     frame_skip = 10
 
-    def __init__(self, max_weak=0.0, seconds=SECONDS, render_mode=None, live_fatigue=False):
+    def __init__(self, max_weak=0.0, seconds=SECONDS, render_mode=None, live_fatigue=False, assist=0.0):
         self.model = m = build_model()
         self.data = mujoco.MjData(m)
         self.render_mode, self._renderer = render_mode, None
@@ -45,6 +55,9 @@ class HandstandEnv(gym.Env):
         self.group = muscle_groups(m)
         self.count = np.bincount(self.group)
         self.fatigue = Fatigue(m)
+        muscles = [m.actuator(i).name for i in range(m.nu)]
+        self.sway = (np.array([n.startswith(FLEXORS) for n in muscles], float)
+                     - np.array([n.startswith(EXTENSORS) for n in muscles], float))
         names = list(RATES)
         self.region = np.array([names.index(r) for r in regions(m)])
         self.hands = contact_ids(m)
@@ -53,12 +66,26 @@ class HandstandEnv(gym.Env):
                                     and int(m.geom_bodyid[g]) not in hand_bodies])
         forearm = {m.body(n + s).id for n in ("radius", "ulna") for s in ("_r", "_l")}
         self.slack = np.array([FOREARM_SLACK if int(m.geom_bodyid[g]) in forearm else 0.0 for g in self.body_geoms])
+        dependent = {int(m.eq_obj1id[i]) for i in range(m.neq) if m.eq_type[i] == mujoco.mjtEq.mjEQ_JOINT}
+        self.assisted = np.array([j for j in range(m.njnt) if j not in dependent
+                                  and not m.joint(j).name.startswith(("pelvis", "flexion_"))])
+        m.qpos_spring[m.jnt_qposadr[self.assisted]] = self.pose[m.jnt_qposadr[self.assisted]]
+        self.stiffness, self.damping = m.jnt_stiffness.copy(), m.dof_damping.copy()
+        self.set_assist(assist)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (self.group.max() + 1,), np.float32)
         self._reset_data(0.0, np.zeros(len(RATES)))
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, self._obs().shape, np.float32)
 
-    def set_weak(self, value):
-        self.max_weak = float(value)
+    def set_stage(self, index):
+        assist, self.max_weak = STAGES[index]
+        self.set_assist(assist)
+
+    def set_assist(self, value):
+        m, j = self.model, self.assisted
+        self.assist = float(value)
+        m.jnt_stiffness[:], m.dof_damping[:] = self.stiffness, self.damping
+        m.jnt_stiffness[j] += self.assist * ASSIST_STIFFNESS
+        m.dof_damping[m.jnt_dofadr[j]] += self.assist * ASSIST_DAMPING
 
     def _reset_data(self, noise, weak):
         m, d = self.model, self.data
@@ -73,7 +100,20 @@ class HandstandEnv(gym.Env):
         mujoco.mj_forward(m, d)
         self.support = d.geom_xpos[self.hands][:, :2].mean(0)
         self.length = d.actuator_length.copy()
+        self.target = self._offset()
         self.steps = 0
+
+    def _offset(self):
+        """Środek ciężkości względem dłoni w stronę palców [m]."""
+        d = self.data
+        return float(d.subtree_com[self.model.body("pelvis").id][0] - d.body("hand_r").xpos[0])
+
+    def balance(self):
+        m, d = self.model, self.data
+        jcom = np.zeros((3, m.nv))
+        mujoco.mj_jacSubtreeCom(m, d, jcom, m.body("pelvis").id)
+        u = BALANCE_KP * (self._offset() - self.target) + BALANCE_KD * float(jcom[0] @ d.qvel)
+        return self.sway * u / np.maximum(1 - self.fatigue.mf, 0.05)  # zmęczony mięsień trzeba napiąć mocniej
 
     def lowest(self):
         """Najniższy punkt ciała poza dłońmi [m]. Prostopadłościan wokół kości tylko odsiewa dalekie; dla bliskich
@@ -115,7 +155,7 @@ class HandstandEnv(gym.Env):
         gaps = d.geom_xpos[self.hands][:, 2] - RADIUS
         lines = [d.body(a).xpos - d.body(b).xpos for a, b in (("pelvis", "head_neck"), ("calcn_r", "pelvis"), ("calcn_l", "pelvis"))]
         return np.concatenate([d.qpos, d.qvel * 0.1, activation, 10 * (com[:2] - self.support), jcom[:2] @ d.qvel * 3,
-                               100 * gaps, *lines, self.weak]).astype(np.float32)
+                               100 * gaps, *lines, self.weak, [self.assist]]).astype(np.float32)
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
@@ -125,7 +165,7 @@ class HandstandEnv(gym.Env):
     def step(self, action):
         d = self.data
         u = np.clip(action, -1, 1)[self.group]
-        command = self.base + np.where(u > 0, u * (1 - self.base), u * self.base)
+        command = self.base + np.where(u > 0, u * (1 - self.base), u * self.base) + self.balance()
         for _ in range(self.frame_skip):
             reflex = (REFLEX_LENGTH * (d.actuator_length - self.length) + REFLEX_SPEED * d.actuator_velocity) / self.width
             d.ctrl[:] = np.clip(command + reflex, 0, 1)
