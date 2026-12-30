@@ -13,7 +13,11 @@ from gym_sim.ms700 import ARM, XML, couplings, finish_model, load_spec
 RADIUS = 0.008          # kulka kontaktu [m]
 FRICTION = 0.9
 NECK_EXTENSION = 70.0   # [stopnie]
+HAND_TILT = 85.0        # [stopnie] podparcie obrócone względem nadgarstka: staw w zakresie ±34° z modelu daje dłoń
+# płasko jak przy ok. 110° wyprostu od zera modelu (nadgarstek w pozie -28°) (poza zakresem ścięgna modelu tracą ramię siły, więc zakresu nie poszerzamy)
+COM_FROM_HEEL = 0.03    # [m] środek ciężkości w pozie tyle przed piętą dłoni (mniejszy moment w nadgarstku niż na środku)
 ACTIVATION = 0.06       # [s]
+HAND_SCALE = 1.6        # podparcie 13 cm (w modelu 8 cm): dwa razy większy zapas na pchnięcie; zgoda właściciela
 HEELS = 0.13            # rozstaw pięt przy nogach razem [m]
 # punkty podparcia prawej dłoni w pozie zerowej oryginalnego modelu (świat): pięta dłoni i opuszki zgiętych palców
 # (dłoń modelu jest sztywna i ma palce lekko zgięte, stąd baza podparcia krótsza niż u płaskiej dłoni)
@@ -22,7 +26,8 @@ SUPPORT = {"pieta_kciuk": (0.026, -0.200, 0.815), "pieta_maly": (-0.014, -0.200,
 SPINE = ("L5_S1_FE", "L4_L5_FE", "L3_L4_FE", "L2_L3_FE", "L1_L2_FE", "T12_L1_FE")
 
 
-def build_model(strength=None):
+def build_model(strength=None, hand_scale=HAND_SCALE, lock=None):
+    """hand_scale: wydłuża podparcie w stronę palców (1 = sztywna, zgięta dłoń modelu). lock: {staw: kąt} trzymany więzami (testy)."""
     spec, _, _, size = load_spec()
     raw = mujoco.MjModel.from_xml_path(str(XML))
     data = mujoco.MjData(raw)
@@ -34,13 +39,44 @@ def build_model(strength=None):
     middle = points.mean(0)
     normal = np.linalg.svd(points - middle)[2][-1]
     points = points - np.outer((points - middle) @ normal, normal)
+    heel = points[:2].mean(0)
+    finger = points[2:].mean(0) - heel
+    finger /= np.linalg.norm(finger)
+    points[2:] += np.outer((points[2:] - heel) @ finger * (hand_scale - 1), finger)
     for side, mirror in (("r", 1), ("l", -1)):
         hand = data.body(f"hand_{side}")
+        joint = raw.joint(f"flexion_{side}").id
+        anchor, axis = data.xanchor[joint].copy(), data.xaxis[joint].copy()
+        quat, turn = np.zeros(4), np.zeros(9)
+        mujoco.mju_axisAngle2Quat(quat, axis, -np.radians(HAND_TILT))
+        mujoco.mju_quat2Mat(turn, quat)
+        turn = turn.reshape(3, 3)
+        inside = hand.xmat.reshape(3, 3)
+        for geom in spec.body(f"hand_{side}").geoms:  # kości dłoni obrócone tak samo (tylko wygląd)
+            local_turn = inside.T @ turn @ inside
+            pivot = inside.T @ (anchor - hand.xpos) * size
+            geom.pos = pivot + local_turn @ (np.array(geom.pos) - pivot)
+            old, new = np.zeros(4), np.zeros(4)
+            mujoco.mju_mat2Quat(old, local_turn.flatten())
+            mujoco.mju_mulQuat(new, old, np.array(geom.quat))
+            geom.quat = new
         for name, point in zip(SUPPORT, points):
-            local = hand.xmat.reshape(3, 3).T @ (point * [1, mirror, 1] - hand.xpos) * size
+            point = anchor + turn @ (point * [1, mirror, 1] - anchor)
+            local = inside.T @ (point - hand.xpos) * size
             spec.body(f"hand_{side}").add_geom(name=f"{name}_{side}", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[RADIUS, 0, 0],
                                                pos=local, mass=0, contype=2, conaffinity=2, condim=3,
                                                friction=[FRICTION, 0.005, 0.0001], rgba=[0.2, 0.2, 0.25, 1])
+    for name, angle in (lock or {}).items():
+        spec.add_equality(name=f"hs_lock_{name}", type=mujoco.mjtEq.mjEQ_JOINT, objtype=mujoco.mjtObj.mjOBJ_JOINT,
+                          name1=name, data=np.r_[angle, np.zeros(10)], solref=[0.004, 1], solimp=[0.99, 0.999, 0.001, 0.5, 2])
+    if hand_scale > 1:  # sam wygląd: dorysowane przedłużenie dłoni do punktów pod palcami
+        for side in ("r", "l"):
+            body = spec.body(f"hand_{side}")
+            geoms = {g.name: g for g in body.geoms}
+            for a, b in (("pieta_kciuk", "palce_kciuk"), ("pieta_maly", "palce_maly")):
+                start, end = np.array(geoms[f"{a}_{side}"].pos), np.array(geoms[f"{b}_{side}"].pos)
+                body.add_geom(name=f"look_{a}_{side}", type=mujoco.mjtGeom.mjGEOM_CAPSULE, size=[RADIUS, 0, 0],
+                              fromto=np.r_[start, end], mass=0, contype=0, conaffinity=0, rgba=[0.87, 0.84, 0.76, 1])
     model = finish_model(spec, strength, lock_legs=False)
     model.opt.timestep = 0.002
     model.jnt_range[model.joint("T1_head_neck_FE").id][1] = np.radians(NECK_EXTENSION)
@@ -82,17 +118,26 @@ def solve_pose(model):
         com = data.subtree_com[model.body("pelvis").id]
         right, left = points[:4], points[4:]
         res = list(300 * (points[:, 2] - RADIUS * 0.9))
-        res += list(15 * (com[:2] - points[:, :2].mean(0)))
+        heel = points[[0, 1, 4, 5], :2].mean(0)
+        res += list(150 * (com[:2] - heel - [COM_FROM_HEEL, 0]))
         res += [4 * (right[:, 1].mean() + 0.22), 4 * (left[:, 1].mean() - 0.22)]  # dłonie na szerokość barków
-        forward = right[2:].mean(0) - right[:2].mean(0)
-        res += [3 * forward[1] / np.linalg.norm(forward), 3 * min(forward[0] / np.linalg.norm(forward), 0)]  # palce w przód
+        # palce w przód i spód dłoni do ziemi (dla prawej: palce x kciuk w górę, dla lewej w dół)
+        for hand, side in ((right, 1), (left, -1)):
+            fingers = hand[2:].mean(0) - hand[:2].mean(0)
+            thumb = hand[[0, 2]].mean(0) - hand[[1, 3]].mean(0)
+            normal = np.cross(fingers, thumb)
+            res += list(3 * (fingers / np.linalg.norm(fingers) - [1, 0, 0]))
+            res += list(3 * (side * normal / np.linalg.norm(normal) - [0, 0, 1]))
         pelvis, head = data.body("pelvis").xpos, data.body("head_neck").xpos
         feet = (data.body("calcn_r").xpos + data.body("calcn_l").xpos) / 2
         for low, high in ((head, pelvis), (pelvis, feet)):  # tułów i nogi pionowo, głową w dół
             u = (high - low) / np.linalg.norm(high - low)
-            res += list(3 * (u - [0, 0, 1]))
+            res += list(8 * (u - [0, 0, 1]))
         x = v[3:]
-        res.append(2.0 * x[ARM.index("elbow_flexion")])            # ręce proste
+        res.append(12.0 * x[ARM.index("elbow_flexion")])           # ręce proste
+        arm_line = data.body("ulna_r").xpos - data.body("humerus_r").xpos
+        fore_line = data.body("proximal_row_r").xpos - data.body("ulna_r").xpos
+        res += list(2 * (arm_line / np.linalg.norm(arm_line))[:1]) + list(2 * (fore_line / np.linalg.norm(fore_line))[:1])
         res += list(0.05 * x[: len(ARM)]) [:0]
         res += list(0.3 * x[len(ARM) : len(pairs)])                # nogi naturalnie
         res += list(0.5 * x[len(pairs) : -1])                      # kręgosłup blisko neutralnie
@@ -105,9 +150,11 @@ def solve_pose(model):
     lb, ub = np.r_[-2.0, -0.5, -4.2, lo], np.r_[2.0, 3.0, 4.2, hi]
     rng = np.random.default_rng(0)
     best = None
-    for trial in range(16):
+    for trial in range(48):
         first = np.r_[0.0, 1.4, np.pi * (1 if trial % 2 else -1), rng.uniform(lo, hi) * 0.3]
         first[3 + ARM.index("shoulder_elv")] = rng.uniform(2.6, 3.0)
+        for name in ("shoulder_rot", "pro_sup", "flexion"):  # różne ułożenia dłoni na start
+            first[3 + ARM.index(name)] = rng.uniform(lo[ARM.index(name)], hi[ARM.index(name)])
         sol = least_squares(residual, np.clip(first, lb, ub), bounds=(lb, ub), max_nfev=150)
         if best is None or sol.cost < best.cost:
             best = sol

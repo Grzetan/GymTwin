@@ -234,28 +234,20 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   (otwarta pętla). Film z sieci/innym ciężarem: `video_dip_demo.py ... --kg N [--model ...]`.
 - Siła pchania nadal nieskalibrowana: 40 kg nie jest przewidywaniem dla właściciela.
 
-## Handstand: test, czy ludzik w ogóle może stać (2026-12-30, `gym_sim/handstand.py`, `scripts/handstand.py`)
-- Pomysł właściciela na trzecią rolkę (najpierw rolki z dipa i podciągania). Zmęczenie mięśni dopiero później.
-- Model bez zmian i bez blokad (decyzja właściciela); dłonie na zwykłym kontakcie (pięta i zgięte palce, baza ok. 8 cm).
-- Decyzje właściciela tylko dla handstandu: **szyja odchyla się do 70°** (w modelu 29°; `NECK_EXTENSION`), żeby oczy
-  patrzyły na ziemię, i **pobudzenie mięśni 60 ms** (`ACTIVATION`). Podciąganie i dip nadal 100 ms.
-- **Poza istnieje** (`docs/handstand_poza.png`): nadgarstek 27° z 34°, ciało pionowo, środek ciężkości nad dłońmi,
-  wzrok 60° w dół. Statycznie siły wystarcza (błąd 0 Nm, śr. napięcie 0,11; 50 z 700 mięśni > 0,9; przy szyi 29°
-  było 0,06 i 26, przyczyna różnicy niezbadana).
-- Zmęczenie: `gym_sim/fatigue.py` ze standardowymi F/R z literatury (Frey-Law 2012); przy 50% maksa puszcza po
-  barki 58 s, łokieć 116 s, nadgarstek 106 s. Jeszcze niepodłączone do handstandu. Decyzja właściciela: najpierw
-  standard, potem jego testy. W treningu losowo osłabiać mięśnie i podawać to sieci (nie czas stania do kalibracji).
-- **Utrzymanie w ruchu jeszcze NIE pokazane:** sterownik bez sieci (sprawdzony przy szyi 29° i 100 ms) przewraca się po ok. 1 s (nogi składają się w
-  biodrach).
-- **Środowisko i trening (2026-12-30):** `gym_sim/handstand_env.py`, `scripts/train_handstand.py`. Zasady właściciela:
-  koniec przy dotknięciu ziemi czymś poza dłońmi albo odchyleniu > 30°; największa nagroda za "świecę"; nogi razem i
-  w górę (nie zablokowane); **losowe osłabienie mięśni w treningu zostaje** (etapy 0 / 0,15 / 0,3 / 0,5, sieć je widzi).
-- Nasze uproszczenia (powiedziane właścicielowi): lewa = prawa; akcja to poprawka do napięć trzymających pozę;
-  odruch na rozciąganie mięśni (bez sieci: 0,4 s, z odruchem 1,2 s); koniec też przy rozjechanych lub mocno zgiętych
-  nogach i oderwanych dłoniach. Punkty dłoni w jednej płaszczyźnie (8 kontaktów), pięty 13 cm.
-- **Pierwszy trening handstandu (2026-12-30, `models/handstand_ms700/`): NIE stoi.** RTX PRO 4500, ok. 0,75 $, 1,5 mln
-  kroków, przerwany: 1,2 s bez sieci -> 1,7 s z siecią. Etap osłabień nie ruszył. Przewraca się przód-tył (bok
-  najwyżej 4 cm), więc rozdzielenie lewej i prawej raczej nie pomoże. Trening szedł z błędem: "dotyk" liczony z
-  prostopadłościanu wokół kości przerywał próby, gdy przedramię było jeszcze 0,6-1,4 cm nad ziemią (poprawione po
-  treningu; ta sama sieć po poprawce nadal ok. 1,7 s). Hipoteza, niesprawdzona: podparcie 7,5 cm (sztywna, zgięta
-  dłoń) to za mało; żaden sterownik nie pokazał jeszcze, że w tym modelu da się ustać.
+## Handstand (2026-12-30, `gym_sim/handstand.py`, `handstand_env.py`, `scripts/handstand*.py`, `train_handstand.py`)
+- Pomysł właściciela na trzecią rolkę (najpierw rolki z dipa i podciągania). Zmęczenie mięśni potem z jego testów.
+- Zasady właściciela: koniec przy dotknięciu ziemi czymś poza dłońmi albo odchyleniu > 30°; największa nagroda za
+  "świecę"; nogi razem w górze, nie zablokowane; **losowe osłabienie mięśni w treningu zostaje** (etapy 0 / 0,15 / 0,3 /
+  0,5, sieć je widzi). Szyja do 70° (oczy na ziemię), pobudzenie 60 ms (tylko handstand).
+- **Błąd naprawiony:** pierwsza poza i pierwszy trening miały dłonie spodem DO GÓRY (nic tego nie wymagało), więc
+  zginacze unosiły palce. `models/handstand_ms700/` i tamte liczby są nieważne. Sprawdzać zawsze orientację dłoni.
+- Dłoń płasko wymaga ok. 110° wyprostu od zera modelu, a ścięgna nadgarstka działają tylko ok. ±34-50° (przy 72° 7 Nm,
+  przy 85° moment się odwraca). Dlatego zakres stawu zostaje, a **podparcie i kości dłoni obrócone o 85°**
+  (`HAND_TILT`); w pozie nadgarstek -28°, zginacze 47 Nm, potrzeba 23 Nm na rękę.
+- Dłoń powiększona (zgoda właściciela): `HAND_SCALE = 1.6`, podparcie 13 cm (w modelu 8). Test z zablokowanym ciałem,
+  sterowane tylko nadgarstki (`scripts/handstand_balance.py`): **stoi 10 s**, także z dłonią 1,0; pchnięcie 0,08 m/s
+  (1,0) i 0,12 m/s (1,6 i 2,2). Ze stałym napięciem w nadgarstkach upada po 1,8 s.
+- Poza (`docs/handstand_poza.png`): świeca (tułów 0°, nogi 4°, łokcie 0°), statycznie 0 mięśni > 0,9.
+- Środowisko: lewa = prawa; akcja to poprawka do napięć trzymających pozę; odruch na rozciąganie; koniec też przy
+  rozjechanych/zgiętych nogach i oderwanych dłoniach; kości przedramienia mają 2,5 cm zapasu w "dotyku". Bez sieci
+  ok. 1,25 s. **Sieci po poprawce jeszcze nie trenowano.**

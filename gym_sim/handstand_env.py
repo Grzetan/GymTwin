@@ -23,6 +23,7 @@ MAX_TILT = 30.0        # [stopnie]
 REFLEX_LENGTH, REFLEX_SPEED = 15.0, 1.0
 MAX_APART = 0.35       # pięty dalej od siebie = koniec [m]
 MAX_KNEE = 45.0        # [stopnie]
+FOREARM_SLACK = 0.025  # końce kości przedramienia przy nadgarstku sięgają ok. 1,7 cm pod dłoń (tam u człowieka jest jej pięta)
 FLOOR_GAP = 0.005      # niżej = dotyka ziemi [m]
 SECONDS = 10.0         # długość próby w treningu
 WEAK_STAGES = (0.0, 0.15, 0.3, 0.5)  # największe losowe osłabienie (część siły)
@@ -50,6 +51,8 @@ class HandstandEnv(gym.Env):
         hand_bodies = {m.body(n + s).id for n in ("hand", "proximal_row") for s in ("_r", "_l")}  # dłoń z kośćmi nadgarstka
         self.body_geoms = np.array([g for g in range(m.ngeom) if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH
                                     and int(m.geom_bodyid[g]) not in hand_bodies])
+        forearm = {m.body(n + s).id for n in ("radius", "ulna") for s in ("_r", "_l")}
+        self.slack = np.array([FOREARM_SLACK if int(m.geom_bodyid[g]) in forearm else 0.0 for g in self.body_geoms])
         self.action_space = gym.spaces.Box(-1.0, 1.0, (self.group.max() + 1,), np.float32)
         self._reset_data(0.0, np.zeros(len(RATES)))
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, self._obs().shape, np.float32)
@@ -80,11 +83,11 @@ class HandstandEnv(gym.Env):
         box = m.geom_aabb[g]
         center = d.geom_xpos[g, 2] + np.einsum("ij,ij->i", rotation[:, 2], box[:, :3])
         low = center - np.einsum("ij,ij->i", np.abs(rotation[:, 2]), box[:, 3:])
-        for i in np.flatnonzero(low < FLOOR_GAP):
+        for i in np.flatnonzero(low + self.slack < FLOOR_GAP):
             mesh = m.geom_dataid[g[i]]
             first, count = m.mesh_vertadr[mesh], m.mesh_vertnum[mesh]
             low[i] = d.geom_xpos[g[i], 2] + float((m.mesh_vert[first:first + count] @ rotation[i][2]).min())
-        return float(low.min())
+        return float((low + self.slack).min())
 
     def posture(self):
         d = self.data
