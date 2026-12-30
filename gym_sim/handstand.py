@@ -15,6 +15,8 @@ FRICTION = 0.9
 NECK_EXTENSION = 70.0   # [stopnie]
 HAND_TILT = 85.0        # [stopnie] podparcie obrócone względem nadgarstka: staw w zakresie ±34° z modelu daje dłoń
 # płasko jak przy ok. 110° wyprostu od zera modelu (nadgarstek w pozie -28°) (poza zakresem ścięgna modelu tracą ramię siły, więc zakresu nie poszerzamy)
+# Punkty podparcia tyle pod punktami ze szkieletu: tam kończą się kości dłoni (inaczej wystawały pod ziemię).
+HEEL_DROP, FINGER_DROP = 0.037, 0.017   # [m]
 COM_FROM_HEEL = 0.03    # [m] środek ciężkości w pozie tyle przed piętą dłoni (mniejszy moment w nadgarstku niż na środku)
 ACTIVATION = 0.06       # [s]
 HAND_SCALE = 1.0        # dłoń w rozmiarze modelu (decyzja właściciela: mała wystarcza); > 1 wydłuża podparcie
@@ -60,8 +62,11 @@ def build_model(strength=None, hand_scale=HAND_SCALE, lock=None):
             mujoco.mju_mat2Quat(old, local_turn.flatten())
             mujoco.mju_mulQuat(new, old, np.array(geom.quat))
             geom.quat = new
-        for name, point in zip(SUPPORT, points):
-            point = anchor + turn @ (point * [1, mirror, 1] - anchor)
+        placed = anchor + (points * [1, mirror, 1] - anchor) @ turn.T
+        up = mirror * np.cross(placed[2:].mean(0) - placed[:2].mean(0), placed[[0, 2]].mean(0) - placed[[1, 3]].mean(0))
+        up /= np.linalg.norm(up)
+        placed -= np.outer(np.repeat([HEEL_DROP, FINGER_DROP], 2) / size, up)
+        for name, point in zip(SUPPORT, placed):
             local = inside.T @ (point - hand.xpos) * size
             spec.body(f"hand_{side}").add_geom(name=f"{name}_{side}", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[RADIUS, 0, 0],
                                                pos=local, mass=0, contype=2, conaffinity=2, condim=3,

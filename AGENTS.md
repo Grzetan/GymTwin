@@ -246,8 +246,9 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   **podparcie i kości dłoni obrócone względem nadgarstka** (`HAND_TILT = 85`); w pozie staw -28°, zginacze 47 Nm
   (nieskalibrowane), potrzeba 23 Nm na rękę.
 - **Rozmiar dłoni z modelu** (`HAND_SCALE = 1.0`, decyzja właściciela). Test z zablokowanym ciałem, sterowane tylko
-  nadgarstki (`scripts/handstand_balance.py`): **stoi 10 s**; pchnięcie 0,08-0,12 m/s (przy 1,6: 0,12). Ze stałym
-  napięciem w nadgarstkach upada po 1,8 s.
+  nadgarstki (`scripts/handstand_balance.py`): **stoi 10 s**; zapas na pchnięcie mały. Stałe napięcie: upadek po 2 s.
+- Punkty podparcia obniżone o 3,7 cm (pięta) i 1,7 cm (palce), żeby kości dłoni nie wchodziły pod ziemię (zgłoszone
+  przez właściciela). Ścięgna palców (tylko linie, bez obrócenia z kośćmi) nadal schodzą do 9 cm pod podłogę.
 - Poza (`docs/handstand_poza.png`): świeca (tułów 0°, nogi 4°, łokcie 0°), statycznie 0 mięśni > 0,9.
 - Środowisko: lewa = prawa; akcja to poprawka do napięć trzymających pozę; odruch na rozciąganie; koniec też przy
   rozjechanych/zgiętych nogach i oderwanych dłoniach; kości przedramienia mają 2,5 cm zapasu w "dotyku". Bez sieci

@@ -164,6 +164,7 @@ class HandstandEnv(gym.Env):
         option = mujoco.MjvOption()
         option.tendongroup[:] = 1
         self._renderer.update_scene(self.data, camera, option)
+        self._renderer.scene.flags[mujoco.mjtRndFlag.mjRND_REFLECTION] = 0  # odbicie wyglądało jak zapadnięcie
         return self._renderer.render()
 
 
