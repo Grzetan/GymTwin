@@ -79,6 +79,14 @@ class Handstand:
             error = np.array([0.0, 0.0, min(d.geom_xpos[g][2] - RADIUS, 0.0)])
             hold.append(-40 * (jac @ d.qvel) - 400 * error)
         C, Jc, hold = np.hstack(C), np.vstack(Jc), np.concatenate(hold)
+        # staw na granicy zakresu (np. wyprostowany łokieć) może opierać się o kość: moment od granicy bez mięśni
+        for j in np.flatnonzero(m.jnt_limited):
+            q, (low, high) = d.qpos[m.jnt_qposadr[j]], m.jnt_range[j]
+            side = 1.0 if q - low < 0.01 else -1.0 if high - q < 0.01 else 0.0
+            if side:
+                column = np.zeros((m.nv, 1))
+                column[m.jnt_dofadr[j]] = side
+                C = np.hstack([C, column])
         com = d.subtree_com[m.body("pelvis").id]
         jcom = np.zeros((3, m.nv))
         mujoco.mj_jacSubtreeCom(m, d, jcom, m.body("pelvis").id)
@@ -150,7 +158,13 @@ if __name__ == "__main__":
     parser.add_argument("--push", type=float, default=0.0, help="siła pchnięcia [N]")
     for name, value in (("kp", 80.0), ("weight", 1.0), ("effort", 0.3), ("com", 10.0), ("com_kp", 40.0), ("lead", 4.0)):
         parser.add_argument("--" + name, type=float, default=value)
+    parser.add_argument("--save", action="store_true", help="zapisz pozę i napięcia bazowe dla gym_sim/handstand_env.py")
     args = vars(parser.parse_args())
+    if args.pop("save"):
+        env = Handstand(effort=3.0)
+        env.reset()
+        np.savez(Path(__file__).resolve().parents[1] / "gym_sim" / "handstand_stance.npz", qpos=env.pose, act=env.data.act)
+        sys.exit(print("zapisane"))
     seconds, noise, push = args.pop("seconds"), args.pop("noise"), args.pop("push")
     stood, info = run(Handstand(**args), seconds, noise, push, verbose=True)
     print(f"{'UPADEK po' if info['fallen'] else 'USTAŁ'} {stood:.1f} s")

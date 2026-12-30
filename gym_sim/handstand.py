@@ -14,6 +14,7 @@ RADIUS = 0.008          # kulka kontaktu [m]
 FRICTION = 0.9
 NECK_EXTENSION = 70.0   # [stopnie]
 ACTIVATION = 0.06       # [s]
+HEELS = 0.13            # rozstaw pięt przy nogach razem [m]
 # punkty podparcia prawej dłoni w pozie zerowej oryginalnego modelu (świat): pięta dłoni i opuszki zgiętych palców
 # (dłoń modelu jest sztywna i ma palce lekko zgięte, stąd baza podparcia krótsza niż u płaskiej dłoni)
 SUPPORT = {"pieta_kciuk": (0.026, -0.200, 0.815), "pieta_maly": (-0.014, -0.200, 0.815),
@@ -28,10 +29,15 @@ def build_model(strength=None):
     mujoco.mj_forward(raw, data)
     spec.worldbody.add_geom(name="hs_floor", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[3, 3, 0.1], contype=2, conaffinity=2,
                             friction=[FRICTION, 0.005, 0.0001], rgba=[0, 0, 0, 0])  # niewidoczna: scena modelu ma własną
+    # cztery punkty w jednej płaszczyźnie: inaczej sztywna dłoń dotykałaby podłogi tylko dwoma lub trzema
+    points = np.array(list(SUPPORT.values()))
+    middle = points.mean(0)
+    normal = np.linalg.svd(points - middle)[2][-1]
+    points = points - np.outer((points - middle) @ normal, normal)
     for side, mirror in (("r", 1), ("l", -1)):
         hand = data.body(f"hand_{side}")
-        for name, point in SUPPORT.items():
-            local = hand.xmat.reshape(3, 3).T @ (np.array(point) * [1, mirror, 1] - hand.xpos) * size
+        for name, point in zip(SUPPORT, points):
+            local = hand.xmat.reshape(3, 3).T @ (point * [1, mirror, 1] - hand.xpos) * size
             spec.body(f"hand_{side}").add_geom(name=f"{name}_{side}", type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[RADIUS, 0, 0],
                                                pos=local, mass=0, contype=2, conaffinity=2, condim=3,
                                                friction=[FRICTION, 0.005, 0.0001], rgba=[0.2, 0.2, 0.25, 1])
@@ -75,7 +81,7 @@ def solve_pose(model):
         points = data.geom_xpos[geoms]
         com = data.subtree_com[model.body("pelvis").id]
         right, left = points[:4], points[4:]
-        res = list(60 * (points[:, 2] - RADIUS * 0.9))
+        res = list(300 * (points[:, 2] - RADIUS * 0.9))
         res += list(15 * (com[:2] - points[:, :2].mean(0)))
         res += [4 * (right[:, 1].mean() + 0.22), 4 * (left[:, 1].mean() - 0.22)]  # dłonie na szerokość barków
         forward = right[2:].mean(0) - right[:2].mean(0)
@@ -90,6 +96,8 @@ def solve_pose(model):
         res += list(0.05 * x[: len(ARM)]) [:0]
         res += list(0.3 * x[len(ARM) : len(pairs)])                # nogi naturalnie
         res += list(0.5 * x[len(pairs) : -1])                      # kręgosłup blisko neutralnie
+        heels = data.body("calcn_r").xpos - data.body("calcn_l").xpos
+        res.append(10 * (abs(heels[1]) - HEELS))                   # nogi razem
         res.append(8 * (x[-1] - model.jnt_range[neck][1]))        # głowa odchylona, wzrok w stronę dłoni
         res.append(0.02 * (x[ARM.index("shoulder_rot")]))
         return np.array(res)

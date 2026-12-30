@@ -246,4 +246,10 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
   barki 58 s, łokieć 116 s, nadgarstek 106 s. Jeszcze niepodłączone do handstandu. Decyzja właściciela: najpierw
   standard, potem jego testy. W treningu losowo osłabiać mięśnie i podawać to sieci (nie czas stania do kalibracji).
 - **Utrzymanie w ruchu jeszcze NIE pokazane:** sterownik bez sieci (sprawdzony przy szyi 29° i 100 ms) przewraca się po ok. 1 s (nogi składają się w
-  biodrach). Możliwa przyczyna: zakłada 8 punktów kontaktu, a dotyka 4. Treningu i środowiska RL jeszcze nie ma.
+  biodrach).
+- **Środowisko i trening (2026-12-30):** `gym_sim/handstand_env.py`, `scripts/train_handstand.py`. Zasady właściciela:
+  koniec przy dotknięciu ziemi czymś poza dłońmi albo odchyleniu > 30°; największa nagroda za "świecę"; nogi razem i
+  w górę (nie zablokowane); **losowe osłabienie mięśni w treningu zostaje** (etapy 0 / 0,15 / 0,3 / 0,5, sieć je widzi).
+- Nasze uproszczenia (powiedziane właścicielowi): lewa = prawa; akcja to poprawka do napięć trzymających pozę;
+  odruch na rozciąganie mięśni (bez sieci: 0,4 s, z odruchem 1,2 s); koniec też przy rozjechanych lub mocno zgiętych
+  nogach i oderwanych dłoniach. Punkty dłoni w jednej płaszczyźnie (8 kontaktów), pięty 13 cm.
