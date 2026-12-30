@@ -253,3 +253,9 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 - Nasze uproszczenia (powiedziane właścicielowi): lewa = prawa; akcja to poprawka do napięć trzymających pozę;
   odruch na rozciąganie mięśni (bez sieci: 0,4 s, z odruchem 1,2 s); koniec też przy rozjechanych lub mocno zgiętych
   nogach i oderwanych dłoniach. Punkty dłoni w jednej płaszczyźnie (8 kontaktów), pięty 13 cm.
+- **Pierwszy trening handstandu (2026-12-30, `models/handstand_ms700/`): NIE stoi.** RTX PRO 4500, ok. 0,75 $, 1,5 mln
+  kroków, przerwany: 1,2 s bez sieci -> 1,7 s z siecią. Etap osłabień nie ruszył. Przewraca się przód-tył (bok
+  najwyżej 4 cm), więc rozdzielenie lewej i prawej raczej nie pomoże. Trening szedł z błędem: "dotyk" liczony z
+  prostopadłościanu wokół kości przerywał próby, gdy przedramię było jeszcze 0,6-1,4 cm nad ziemią (poprawione po
+  treningu; ta sama sieć po poprawce nadal ok. 1,7 s). Hipoteza, niesprawdzona: podparcie 7,5 cm (sztywna, zgięta
+  dłoń) to za mało; żaden sterownik nie pokazał jeszcze, że w tym modelu da się ustać.

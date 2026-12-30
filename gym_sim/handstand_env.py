@@ -47,7 +47,7 @@ class HandstandEnv(gym.Env):
         names = list(RATES)
         self.region = np.array([names.index(r) for r in regions(m)])
         self.hands = contact_ids(m)
-        hand_bodies = {m.body("hand_r").id, m.body("hand_l").id}
+        hand_bodies = {m.body(n + s).id for n in ("hand", "proximal_row") for s in ("_r", "_l")}  # dłoń z kośćmi nadgarstka
         self.body_geoms = np.array([g for g in range(m.ngeom) if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH
                                     and int(m.geom_bodyid[g]) not in hand_bodies])
         self.action_space = gym.spaces.Box(-1.0, 1.0, (self.group.max() + 1,), np.float32)
@@ -73,12 +73,17 @@ class HandstandEnv(gym.Env):
         self.steps = 0
 
     def lowest(self):
-        """Najniższy punkt ciała poza dłońmi (z prostopadłościanu otaczającego każdą kość) [m]."""
-        g = self.body_geoms
-        rotation = self.data.geom_xmat[g].reshape(-1, 3, 3)
-        box = self.model.geom_aabb[g]
-        center = self.data.geom_xpos[g, 2] + np.einsum("ij,ij->i", rotation[:, 2], box[:, :3])
+        """Najniższy punkt ciała poza dłońmi [m]. Prostopadłościan wokół kości tylko odsiewa dalekie; dla bliskich
+        liczą się wierzchołki siatki (sam prostopadłościan dawał fałszywy "dotyk" przedramieniem, ok. 1 cm za wcześnie)."""
+        m, d, g = self.model, self.data, self.body_geoms
+        rotation = d.geom_xmat[g].reshape(-1, 3, 3)
+        box = m.geom_aabb[g]
+        center = d.geom_xpos[g, 2] + np.einsum("ij,ij->i", rotation[:, 2], box[:, :3])
         low = center - np.einsum("ij,ij->i", np.abs(rotation[:, 2]), box[:, 3:])
+        for i in np.flatnonzero(low < FLOOR_GAP):
+            mesh = m.geom_dataid[g[i]]
+            first, count = m.mesh_vertadr[mesh], m.mesh_vertnum[mesh]
+            low[i] = d.geom_xpos[g[i], 2] + float((m.mesh_vert[first:first + count] @ rotation[i][2]).min())
         return float(low.min())
 
     def posture(self):
