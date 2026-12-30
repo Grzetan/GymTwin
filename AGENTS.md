@@ -237,8 +237,12 @@ Kolejność: tech, live, wynik. Mówimy wprost, że to nie jest idealny klon. Na
 ## Handstand: test, czy ludzik w ogóle może stać (2026-12-30, `gym_sim/handstand.py`, `scripts/handstand.py`)
 - Pomysł właściciela na trzecią rolkę (najpierw rolki z dipa i podciągania). Zmęczenie mięśni dopiero później.
 - Model bez zmian i bez blokad (decyzja właściciela); dłonie na zwykłym kontakcie (pięta i zgięte palce, baza ok. 8 cm).
-- **Poza istnieje** (`docs/handstand_poza.png`): nadgarstek 28° z 34°, ciało pionowo, środek ciężkości nad dłońmi,
-  szyja odchylona 29° (maks.; decyzja właściciela: wzrok w stronę dłoni). Statycznie siły wystarcza (błąd 0 Nm,
-  śr. napięcie 0,06; 26 z 700 mięśni > 0,9).
-- **Utrzymanie w ruchu jeszcze NIE pokazane:** sterownik bez sieci przewraca się po ok. 1 s (nogi składają się w
+- Decyzje właściciela tylko dla handstandu: **szyja odchyla się do 70°** (w modelu 29°; `NECK_EXTENSION`), żeby oczy
+  patrzyły na ziemię, i **pobudzenie mięśni 60 ms** (`ACTIVATION`). Podciąganie i dip nadal 100 ms.
+- **Poza istnieje** (`docs/handstand_poza.png`): nadgarstek 27° z 34°, ciało pionowo, środek ciężkości nad dłońmi,
+  wzrok 60° w dół. Statycznie siły wystarcza (błąd 0 Nm, śr. napięcie 0,11; 50 z 700 mięśni > 0,9; przy szyi 29°
+  było 0,06 i 26, przyczyna różnicy niezbadana).
+- Zmęczenie (jeszcze nie ma w kodzie): w treningu od początku losowo osłabiać mięśnie i podawać to sieci, potem model
+  zmęczenia z testów izometrycznych do odmowy (nie z czasu stania na rękach).
+- **Utrzymanie w ruchu jeszcze NIE pokazane:** sterownik bez sieci (sprawdzony przy szyi 29° i 100 ms) przewraca się po ok. 1 s (nogi składają się w
   biodrach). Możliwa przyczyna: zakłada 8 punktów kontaktu, a dotyka 4. Treningu i środowiska RL jeszcze nie ma.

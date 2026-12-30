@@ -1,6 +1,8 @@
 """Stanie na rękach na MS-Human-700. Model bez zmian: nic nie jest zablokowane, zakresy stawów oryginalne (także
 nadgarstek ±34°). Dłonie stoją na podłodze na zwykłym kontakcie (pięta dłoni i opuszki), mogą się oderwać.
 Zębaty wyłączony i siła skalibrowana jak w pozostałych ćwiczeniach.
+Dwie zmiany tylko dla tego ćwiczenia (decyzje właściciela): szyja odchyla się do 70° (w modelu 29°), żeby oczy patrzyły
+na ziemię, a pobudzenie mięśni narasta w 60 ms (w pozostałych ćwiczeniach 100 ms).
 """
 import mujoco
 import numpy as np
@@ -10,6 +12,8 @@ from gym_sim.ms700 import ARM, XML, couplings, finish_model, load_spec
 
 RADIUS = 0.008          # kulka kontaktu [m]
 FRICTION = 0.9
+NECK_EXTENSION = 70.0   # [stopnie]
+ACTIVATION = 0.06       # [s]
 # punkty podparcia prawej dłoni w pozie zerowej oryginalnego modelu (świat): pięta dłoni i opuszki zgiętych palców
 # (dłoń modelu jest sztywna i ma palce lekko zgięte, stąd baza podparcia krótsza niż u płaskiej dłoni)
 SUPPORT = {"pieta_kciuk": (0.026, -0.200, 0.815), "pieta_maly": (-0.014, -0.200, 0.815),
@@ -33,6 +37,8 @@ def build_model(strength=None):
                                                friction=[FRICTION, 0.005, 0.0001], rgba=[0.2, 0.2, 0.25, 1])
     model = finish_model(spec, strength, lock_legs=False)
     model.opt.timestep = 0.002
+    model.jnt_range[model.joint("T1_head_neck_FE").id][1] = np.radians(NECK_EXTENSION)
+    model.actuator_dynprm[:, 0] = ACTIVATION
     return model
 
 
